@@ -1,41 +1,65 @@
 // Folder picker shown next to X's bookmark button, and reused by the library page.
 // Plain script (no modules) because content scripts cannot import ES modules.
 (() => {
+  // Colours come from the user's theme (shared/themes.js), in X's own light or dark mode.
   const STYLE = `
     :host { all: initial; }
     .panel {
-      --bg: #ffffff; --fg: #0f1419; --muted: #536471; --line: #eff3f4; --hover: #f7f9f9;
-      --accent: #c9822b; --accent-fg: #ffffff; --focus: #c9822b;
-      position: fixed; z-index: 2147483647; width: 288px; max-height: min(420px, 80vh);
+      position: fixed; z-index: 2147483647; width: 288px; max-height: min(420px, calc(100vh - 16px));
       display: flex; flex-direction: column; box-sizing: border-box;
-      background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 14px;
-      box-shadow: 0 8px 28px rgba(0,0,0,.22); font: 14px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 14px;
+      box-shadow: var(--shadow); font: 14px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
       animation: in .14s ease-out;
     }
-    .panel.dark { --bg: #16181c; --fg: #e7e9ea; --muted: #8b98a5; --line: #2f3336; --hover: #1d1f23; }
     @keyframes in { from { opacity: 0; transform: translateY(-4px); } }
-    @media (prefers-reduced-motion: reduce) { .panel { animation: none; } }
-    .head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
+    @media (prefers-reduced-motion: reduce) { .panel { animation: none; } * { transition: none !important; } }
+    .head { display: flex; align-items: center; gap: 8px; padding: 10px 8px 8px 14px; }
     .title { font-weight: 700; flex: 1; }
-    .close { all: unset; cursor: pointer; color: var(--muted); padding: 2px 6px; border-radius: 6px; font-size: 18px; line-height: 1; }
-    .close:hover { background: var(--hover); color: var(--fg); }
-    input[type=search] {
-      margin: 0 14px 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
-      background: transparent; color: var(--fg); font: inherit; outline: none;
+    .close {
+      all: unset; box-sizing: border-box; cursor: pointer; width: 28px; height: 28px; display: grid; place-items: center;
+      color: var(--muted); border-radius: 8px; transition: background-color .12s, color .12s;
     }
-    input[type=search]:focus-visible, button:focus-visible, label:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
-    .list { overflow-y: auto; padding: 0 6px 6px; }
-    .group { color: var(--muted); font-size: 12px; font-weight: 600; padding: 8px 8px 4px; }
-    label.row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
+    .close:hover { background: var(--hover); color: var(--fg); }
+    .close:active { background: var(--press); }
+    .close svg { display: block; }
+    input[type=search] {
+      margin: 0 14px 8px; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line);
+      background: transparent; color: var(--fg); font: inherit; outline: 2px solid transparent; transition: border-color .12s;
+    }
+    input[type=search]::placeholder { color: var(--muted); }
+    input[type=search]:focus-visible { border-color: var(--focus); outline: 2px solid color-mix(in srgb, var(--focus) 35%, transparent); outline-offset: 0; }
+    input[type=search]::-webkit-search-cancel-button {
+      -webkit-appearance: none; appearance: none; width: 14px; height: 14px; cursor: pointer; background: var(--muted);
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 4l8 8M12 4l-8 8' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / 14px no-repeat;
+    }
+    button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+    .list { overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 6px; scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
+    .group { color: var(--muted); font-size: 12px; font-weight: 600; padding: 10px 8px 4px; }
+    label.row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; transition: background-color .12s; }
     label.row:hover { background: var(--hover); }
+    label.row:active { background: var(--press); }
     label.row.child { padding-left: 30px; }
-    label.row input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+    label.row:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+    label.row input {
+      appearance: none; -webkit-appearance: none; flex: none; width: 18px; height: 18px; margin: 0; cursor: pointer;
+      border: 1.5px solid var(--muted); border-radius: 5px; background: transparent center / 14px no-repeat; outline: none;
+      transition: background-color .12s, border-color .12s;
+    }
+    label.row:hover input:not(:checked) { border-color: var(--fg); }
+    label.row input:checked { background-color: var(--accent); background-image: var(--check); border-color: var(--accent); }
+    label.row:has(input:checked) .name { font-weight: 600; }
+    @media (forced-colors: active) { label.row input { appearance: auto; -webkit-appearance: auto; } }
     .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .create { all: unset; box-sizing: border-box; width: 100%; display: block; cursor: pointer; padding: 8px; border-radius: 8px; color: var(--accent); font-weight: 600; }
+    .create {
+      all: unset; box-sizing: border-box; width: 100%; display: block; cursor: pointer; padding: 8px; border-radius: 8px;
+      color: var(--accent-strong); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color .12s;
+    }
     .create:hover { background: var(--hover); }
+    .create:active { background: var(--press); }
     .foot { border-top: 1px solid var(--line); padding: 8px 14px 10px; color: var(--muted); font-size: 12px; }
     .empty { color: var(--muted); padding: 8px; }
-    .error { color: #e0245e; padding: 4px 14px; font-size: 12px; }
+    .error { color: var(--danger); padding: 0 14px; font-size: 12px; }
+    .error:not(:empty) { padding: 4px 14px; }
   `;
 
   const t = (key, vars) => globalThis.NestI18n.t(key, vars);
@@ -76,19 +100,32 @@
 
   let current = null;
 
-  function close() {
+  // returnFocus: the keyboard closed it (Escape, close button), so focus goes back to the anchor.
+  function close(returnFocus = false) {
     if (!current) return;
+    const { anchorEl } = current;
     current.cleanup();
     current = null;
+    if (returnFocus && anchorEl?.isConnected) anchorEl.focus({ preventScroll: true });
+  }
+
+  // Palette as custom properties on the panel, plus the check mark drawn in the colour that sits on the accent.
+  function paint(panel, themeName, dark) {
+    const palette = globalThis.NestThemes.apply(panel, globalThis.NestThemes.forMode(themeName ?? globalThis.NestThemes.DEFAULT, dark));
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M3.5 8.5l3 3 6-7' fill='none' stroke='${palette["on-accent"]}' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/></svg>`;
+    panel.style.setProperty("--check", `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
   }
 
   // options: { tweetId, anchor: DOMRect, dark: boolean, title?: string, onChange?: () => void }
   async function open(options) {
     close();
+    const { settings } = await chrome.storage.local.get("settings");
+    close(); // another open() may have finished while storage was read
     const host = el("div", { "data-netsunest": "picker" });
     const shadow = host.attachShadow({ mode: "open" });
     shadow.append(el("style", { textContent: STYLE }));
-    const panel = el("div", { class: `panel${options.dark ? " dark" : ""}`, role: "dialog", "aria-label": t("picker.dialog") });
+    const panel = el("div", { class: "panel", role: "dialog", "aria-label": t("picker.dialog") });
+    paint(panel, settings?.theme, options.dark);
     shadow.append(panel);
     document.documentElement.append(host);
 
@@ -98,7 +135,7 @@
     panel.append(
       el("div", { class: "head" }, [
         el("span", { class: "title", textContent: options.title ?? t("picker.title") }),
-        el("button", { class: "close", type: "button", "aria-label": t("picker.close"), textContent: "×", onclick: close }),
+        closeButton(),
       ]),
       search,
       list,
@@ -160,10 +197,11 @@
 
       const exact = rows.some(({ folder }) => fullName(folders, folder).toLowerCase() === query.replace(/\s*\/\s*/g, " / "));
       if (query && !exact) {
-        list.append(
-          el("button", { class: "create", type: "button", textContent: t("picker.create", { name: search.value.trim() }), onclick: createFromSearch }),
-        );
+        const label = t("picker.create", { name: search.value.trim() });
+        list.append(el("button", { class: "create", type: "button", textContent: label, title: label, onclick: createFromSearch }));
       }
+      // The list changed height: keep the whole panel on screen.
+      place(panel, options.anchorEl?.getBoundingClientRect() ?? options.anchor);
     }
 
     function createFromSearch() {
@@ -184,7 +222,7 @@
       }
     });
 
-    const onKey = (e) => e.key === "Escape" && close();
+    const onKey = (e) => e.key === "Escape" && close(true);
     const onPointer = (e) => !e.composedPath().includes(host) && close();
     const onScroll = () => place(panel, options.anchorEl?.getBoundingClientRect() ?? options.anchor);
     document.addEventListener("keydown", onKey, true);
@@ -193,6 +231,7 @@
 
     current = {
       host,
+      anchorEl: options.anchorEl,
       cleanup() {
         document.removeEventListener("keydown", onKey, true);
         document.removeEventListener("pointerdown", onPointer, true);
@@ -203,6 +242,23 @@
 
     render();
     search.focus({ preventScroll: true });
+  }
+
+  function closeButton() {
+    const button = el("button", { class: "close", type: "button", "aria-label": t("picker.close"), title: t("picker.close"), onclick: () => close(true) });
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("width", "16");
+    svg.setAttribute("height", "16");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M4 4l8 8M12 4l-8 8");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.6");
+    path.setAttribute("stroke-linecap", "round");
+    svg.append(path);
+    button.append(svg);
+    return button;
   }
 
   function place(panel, anchor) {

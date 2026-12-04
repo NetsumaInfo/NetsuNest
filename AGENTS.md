@@ -17,6 +17,7 @@ Extension Chrome (Manifest V3) pour X/Twitter : au clic sur le signet, le tweet 
 | `extension/shared/i18n.js` | Tous les textes, en français (source) et en anglais |
 | `extension/lib/agent.js` | Applique les changements de l'agent (`.netsunest-agent/ops/*.json` dans le dossier du disque) |
 | `mcp/` | Serveur MCP (NetsuGate code mode) : lit `index.json`, écrit les changements de l'agent |
+| `extension/shared/themes.js` | Thèmes de couleur (seule source des valeurs), appliqués à la bibliothèque et au menu sur X |
 | `extension/shared/picker.js` | Menu de rangement (script classique, partagé par X et la bibliothèque) |
 | `extension/library/` | Page bibliothèque et réglages |
 | `test/e2e.mjs`, `test/fixture-x.html` | Test de bout en bout sur une copie du DOM de X |

@@ -38,6 +38,7 @@
       ],
       "js": [
         "shared/i18n.js",
+        "shared/themes.js",
         "shared/picker.js",
         "content/extract.js",
         "content/importer.js",

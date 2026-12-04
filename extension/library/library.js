@@ -23,7 +23,8 @@ async function load() {
   state = await chrome.storage.local.get(["folders", "tweets", "settings", "syncStatus"]);
   state.folders ??= {};
   state.tweets ??= {};
-  state.settings = { media: "images", autoSort: false, lang: "auto", ...(state.settings ?? {}) };
+  state.settings = { media: "images", autoSort: false, lang: "auto", theme: NestThemes.DEFAULT, ...(state.settings ?? {}) };
+  applyTheme();
   NestI18n.setLanguage(state.settings.lang);
   NestI18n.translatePage();
   document.title = t("lib.title");
@@ -44,6 +45,108 @@ async function act(message) {
     showError(error);
     return null;
   }
+}
+
+// ---------- theme ----------
+
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+
+function applyTheme() {
+  const theme = state.settings.theme;
+  localStorage.setItem("netsunest-theme", theme);
+  return NestThemes.apply(document.documentElement, NestThemes.pageMode(theme, systemDark.matches));
+}
+systemDark.addEventListener("change", () => state.settings.theme === "system" && applyTheme());
+
+// One radio per theme, with a preview of its light and dark palettes ("system") or of its own.
+function renderThemeOptions() {
+  const box = $("theme-options");
+  if (box.childElementCount) {
+    for (const label of box.querySelectorAll(".theme-name-text")) label.textContent = t(`theme.${label.dataset.theme}`);
+    return;
+  }
+  const half = (name) => {
+    const p = NestThemes.PALETTES[name];
+    return el("span", { class: "swatch-half", style: `background:${p.bg}` }, [el("i", { style: `background:${p.fg};opacity:.75` }), el("i", { style: `background:${p.accent}` })]);
+  };
+  const check = '<svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  for (const name of NestThemes.ORDER) {
+    const theme = NestThemes.THEMES[name];
+    const radio = el("input", { type: "radio", name: "theme", value: name });
+    radio.addEventListener("change", () => {
+      state.settings.theme = name;
+      applyTheme();
+      act({ type: "setSettings", settings: { theme: name } });
+    });
+    const mark = el("span", { class: "theme-check" });
+    mark.innerHTML = check;
+    box.append(
+      el("label", { class: "theme" }, [
+        radio,
+        el("span", { class: "swatch", "aria-hidden": "true" }, theme.fixed ? [half(theme.fixed)] : [half(theme.light), half(theme.dark)]),
+        el("span", { class: "theme-name" }, [el("span", { class: "theme-name-text", "data-theme": name, textContent: t(`theme.${name}`) }), mark]),
+      ]),
+    );
+  }
+}
+
+// ---------- dialogs ----------
+
+const TABBABLE = "button, [href], input:not([type=hidden]), select, textarea, [tabindex]:not([tabindex='-1'])";
+
+// Elements Tab can reach inside root, in order: one radio per group, nothing hidden or disabled.
+function tabbables(root) {
+  return [...root.querySelectorAll(TABBABLE)].filter((node) => {
+    if (node.disabled || node.closest("[hidden]") || !node.getClientRects().length) return false;
+    if (node.type === "radio" && !node.checked) return !root.querySelector(`input[type=radio][name="${node.name}"]:checked`);
+    return true;
+  });
+}
+
+// Modal dialog: focus starts on `focus`, Tab and Shift+Tab stay inside, Escape closes (native),
+// and focus goes back to the element that opened it. A re-render may have replaced that element
+// meanwhile: its data-focus-key finds the new copy.
+function openDialog(dialog, focus) {
+  const opener = document.activeElement;
+  const key = opener?.dataset?.focusKey;
+  dialog.showModal();
+  (focus ?? dialog.querySelector("h2[tabindex]") ?? tabbables(dialog)[0])?.focus();
+  dialog.addEventListener("close", () => {
+    const target = opener?.isConnected ? opener : key && document.querySelector(`[data-focus-key="${CSS.escape(key)}"]`);
+    target?.focus({ preventScroll: true });
+  }, { once: true });
+}
+
+for (const dialog of document.querySelectorAll("dialog.modal")) {
+  dialog.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const items = tabbables(dialog);
+    if (!items.length) return;
+    const index = items.indexOf(document.activeElement);
+    if (e.shiftKey && index <= 0) {
+      e.preventDefault();
+      items.at(-1).focus();
+    } else if (!e.shiftKey && index === items.length - 1) {
+      e.preventDefault();
+      items[0].focus();
+    }
+  });
+}
+
+// Destructive confirm: focus starts on Cancel; resolves true only on the confirm button.
+function confirmAction({ title, body, confirm }) {
+  const dialog = $("confirm");
+  $("confirm-title").textContent = title;
+  $("confirm-body").textContent = body;
+  $("confirm-ok").textContent = confirm;
+  dialog.returnValue = "";
+  openDialog(dialog, $("confirm-cancel"));
+  return new Promise((resolve) => dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), { once: true }));
+}
+
+// After the focused element is removed, keep keyboard users on the page heading, not on body.
+function focusHeading() {
+  if (document.activeElement === document.body || !document.activeElement?.isConnected) $("view-title").focus({ preventScroll: true });
 }
 
 // ---------- sidebar ----------
@@ -95,19 +198,31 @@ function renderSidebar() {
   $("auto-folders").replaceChildren(...auto);
 }
 
-function inlineInput({ placeholder, value = "", onSubmit, anchor }) {
-  const input = el("input", { class: "inline-input", type: "text", placeholder, value, "aria-label": placeholder });
-  const finish = async (save) => {
-    input.remove();
+// Name field shown in place. Enter saves, Escape cancels, leaving the field saves.
+// `refocus` returns the control to focus afterwards when the keyboard closed the field.
+function inlineInput({ placeholder, value = "", onSubmit, anchor, refocus }) {
+  document.querySelector(".inline-field")?.remove();
+  const input = el("input", { class: "field-input", type: "text", placeholder, value, "aria-label": placeholder, "aria-describedby": "inline-hint" });
+  const box = el("div", { class: "inline-field" }, [input, el("span", { class: "inline-hint", id: "inline-hint", textContent: t("lib.inlineHint") })]);
+  let done = false;
+  const finish = async (save, byKeyboard) => {
+    // Removing the focused field fires blur in Chrome: finish only once.
+    if (done) return;
+    done = true;
+    box.remove();
     if (save && input.value.trim()) await onSubmit(input.value.trim());
     await load();
+    if (byKeyboard) refocus?.()?.focus();
   };
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") finish(true);
-    if (e.key === "Escape") finish(false);
+    if (e.key === "Enter") finish(true, true);
+    if (e.key === "Escape") {
+      e.preventDefault();
+      finish(false, true);
+    }
   });
-  input.addEventListener("blur", () => input.isConnected && finish(true));
-  anchor.after(input);
+  input.addEventListener("blur", () => finish(true, false));
+  anchor.after(box);
   input.focus();
   input.select();
 }
@@ -133,19 +248,22 @@ function renderFolderActions() {
     box.append(el("button", { class: "btn primary", type: "button", textContent: t("lib.keep"), title: t("lib.keepHint"), onclick: async () => { await act({ type: "adoptFolder", folderId: folder.id }); load(); } }));
   }
   if (!folder.parentId && !folder.auto) {
-    box.append(el("button", { class: "btn", type: "button", textContent: t("lib.subfolder"), onclick: (e) => inlineInput({ placeholder: t("lib.subfolderName"), anchor: e.currentTarget, onSubmit: (name) => act({ type: "createFolder", path: `${folder.name} / ${name}` }) }) }));
+    box.append(el("button", { class: "btn", type: "button", "data-action": "subfolder", textContent: t("lib.subfolder"), onclick: (e) => inlineInput({ placeholder: t("lib.subfolderName"), anchor: e.currentTarget, refocus: () => document.querySelector("[data-action=subfolder]"), onSubmit: (name) => act({ type: "createFolder", path: `${folder.name} / ${name}` }) }) }));
   }
   box.append(
-    el("button", { class: "btn", type: "button", textContent: t("lib.rename"), onclick: (e) => inlineInput({ placeholder: t("lib.newName"), value: folder.name, anchor: e.currentTarget, onSubmit: (name) => act({ type: "renameFolder", folderId: folder.id, name }) }) }),
+    el("button", { class: "btn", type: "button", "data-action": "rename", textContent: t("lib.rename"), onclick: (e) => inlineInput({ placeholder: t("lib.newName"), value: folder.name, anchor: e.currentTarget, refocus: () => document.querySelector("[data-action=rename]"), onSubmit: (name) => act({ type: "renameFolder", folderId: folder.id, name }) }) }),
     el("button", {
       class: "btn danger",
       type: "button",
+      "data-focus-key": `delete-folder:${folder.id}`,
       textContent: t("lib.deleteFolder"),
       onclick: async () => {
-        if (!confirm(t("lib.deleteFolderConfirm", { name: folder.name }))) return;
+        const ok = await confirmAction({ title: t("lib.deleteFolderTitle", { name: folder.name }), body: t("lib.deleteFolderBody"), confirm: t("lib.deleteFolder") });
+        if (!ok) return;
         await act({ type: "deleteFolder", folderId: folder.id });
         view = { kind: "all" };
-        load();
+        await load();
+        focusHeading();
       },
     }),
   );
@@ -178,7 +296,7 @@ function tweetCard(tweet) {
   const media = [...(tweet.images ?? []), ...(tweet.video?.poster ? [tweet.video.poster] : [])].slice(0, 4).map((src) => el("img", { src: src.replace("name=orig", "name=small"), alt: "", loading: "lazy" }));
   const arrange = el("button", { class: "btn", type: "button", textContent: t("lib.arrange") });
   arrange.addEventListener("click", () =>
-    NestPicker.open({ tweetId: tweet.id, anchor: arrange.getBoundingClientRect(), anchorEl: arrange, dark: matchMedia("(prefers-color-scheme: dark)").matches, onChange: load }),
+    NestPicker.open({ tweetId: tweet.id, anchor: arrange.getBoundingClientRect(), anchorEl: arrange, dark: document.documentElement.style.colorScheme === "dark", onChange: load }),
   );
   return el("article", { class: "card" }, [
     el("div", { class: "card-head" }, [
@@ -199,11 +317,14 @@ function tweetCard(tweet) {
         el("button", {
           class: "btn danger",
           type: "button",
+          "data-focus-key": `remove:${tweet.id}`,
           textContent: t("lib.remove"),
           onclick: async () => {
-            if (!confirm(t("lib.removeConfirm"))) return;
+            const ok = await confirmAction({ title: t("lib.removeTitle"), body: t("lib.removeBody"), confirm: t("lib.removeConfirm") });
+            if (!ok) return;
             await act({ type: "deleteTweet", tweetId: tweet.id });
-            load();
+            await load();
+            focusHeading();
           },
         }),
       ]),
@@ -214,7 +335,15 @@ function tweetCard(tweet) {
 function emptyState() {
   const total = Object.keys(state.tweets).length;
   if (!total) return el("div", { class: "empty" }, [el("h2", { textContent: t("lib.emptyTitle") }), el("p", { textContent: t("lib.emptyText") })]);
-  if ($("search").value.trim()) return el("div", { class: "empty" }, el("p", { textContent: t("lib.noMatch") }));
+  const query = $("search").value.trim();
+  if (query) {
+    const clear = () => {
+      $("search").value = "";
+      render();
+      $("search").focus();
+    };
+    return el("div", { class: "empty" }, [el("p", { textContent: t("lib.noMatch", { query }) }), el("button", { class: "btn", type: "button", textContent: t("lib.clearSearch"), onclick: clear })]);
+  }
   if (view.kind === "inbox") return el("div", { class: "empty" }, el("p", { textContent: t("lib.inboxEmpty") }));
   return el("div", { class: "empty" }, el("p", { textContent: t("lib.folderEmpty") }));
 }
@@ -257,8 +386,10 @@ async function syncHere() {
 
 function renderSettings() {
   for (const radio of document.querySelectorAll("input[name=media]")) radio.checked = radio.value === state.settings.media;
-  $("auto-sort").checked = Boolean(state.settings.autoSort);
-  $("lang").value = state.settings.lang;
+  $("auto-sort").setAttribute("aria-checked", String(Boolean(state.settings.autoSort)));
+  for (const radio of document.querySelectorAll("input[name=lang]")) radio.checked = radio.value === state.settings.lang;
+  renderThemeOptions();
+  for (const radio of document.querySelectorAll("input[name=theme]")) radio.checked = radio.value === state.settings.theme;
 }
 
 function render() {
@@ -274,9 +405,9 @@ function render() {
 // ---------- events ----------
 
 $("search").addEventListener("input", render);
-$("open-settings").addEventListener("click", () => $("settings").showModal());
+$("open-settings").addEventListener("click", () => openDialog($("settings")));
 $("new-folder").addEventListener("click", (e) =>
-  inlineInput({ placeholder: t("lib.folderNameHint"), anchor: e.currentTarget.parentElement, onSubmit: (path) => act({ type: "createFolder", path }) }),
+  inlineInput({ placeholder: t("lib.folderNameHint"), anchor: e.currentTarget.parentElement, refocus: () => $("new-folder"), onSubmit: (path) => act({ type: "createFolder", path }) }),
 );
 
 $("pick-dir").addEventListener("click", async () => {
@@ -301,17 +432,27 @@ $("sync-now").addEventListener("click", async () => {
 for (const radio of document.querySelectorAll("input[name=media]")) {
   radio.addEventListener("change", () => act({ type: "setSettings", settings: { media: radio.value } }));
 }
-$("lang").addEventListener("change", (e) => act({ type: "setSettings", settings: { lang: e.target.value } }));
+for (const radio of document.querySelectorAll("input[name=lang]")) {
+  radio.addEventListener("change", () => act({ type: "setSettings", settings: { lang: radio.value } }));
+}
 $("fetch-bookmarks").addEventListener("click", async () => {
   const button = $("fetch-bookmarks");
-  button.disabled = true;
+  // aria-disabled, not disabled: the button keeps keyboard focus while it works.
+  if (button.getAttribute("aria-busy") === "true") return;
+  button.setAttribute("aria-busy", "true");
+  button.setAttribute("aria-disabled", "true");
   $("banner").textContent = t("lib.fetching");
   $("banner").hidden = false;
   const result = await act({ type: "fetchBookmarks" });
-  button.disabled = false;
+  button.removeAttribute("aria-busy");
+  button.removeAttribute("aria-disabled");
   if (result) $("banner").textContent = result.error === "login" ? t("lib.needLogin") : result.timeout ? t("lib.fetchTimeout") : t("lib.fetched", { added: result.added, seen: result.seen });
 });
-$("auto-sort").addEventListener("change", (e) => act({ type: "setSettings", settings: { autoSort: e.target.checked } }));
+$("auto-sort").addEventListener("click", (e) => {
+  const on = e.currentTarget.getAttribute("aria-checked") !== "true";
+  e.currentTarget.setAttribute("aria-checked", String(on));
+  act({ type: "setSettings", settings: { autoSort: on } });
+});
 $("sort-inbox").addEventListener("click", async () => {
   const result = await act({ type: "autoSortInbox" });
   if (result) {
@@ -327,6 +468,7 @@ $("export").addEventListener("click", async () => {
   link.click();
   URL.revokeObjectURL(link.href);
 });
+$("import-pick").addEventListener("click", () => $("import").click());
 $("import").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;

@@ -6,6 +6,8 @@
   <title>NetsuNest</title>
   <link rel="icon" href="../icons/48.png">
   <link rel="stylesheet" href="library.css">
+  <script src="../shared/themes.js"></script>
+  <script src="boot.js"></script>
 </head>
 <body>
   <header class="top">
@@ -21,7 +23,7 @@
       <ul id="views" class="folders"></ul>
       <div class="side-head">
         <span data-i18n="lib.myFolders"></span>
-        <button id="new-folder" class="icon-btn" type="button" data-i18n-label="lib.newFolder" data-i18n-title="lib.newFolder">+</button>
+        <button id="new-folder" class="icon-btn" type="button" data-i18n-label="lib.newFolder" data-i18n-title="lib.newFolder"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
       </div>
       <ul id="my-folders" class="folders"></ul>
       <div id="auto-head" class="side-head" hidden><span data-i18n="lib.suggestions"></span></div>
@@ -30,7 +32,7 @@
 
     <main>
       <div class="main-head">
-        <h1 id="view-title"></h1>
+        <h1 id="view-title" tabindex="-1"></h1>
         <div id="folder-actions" class="row-actions"></div>
       </div>
       <p id="banner" class="banner" role="status" hidden></p>
@@ -38,60 +40,87 @@
     </main>
   </div>
 
-  <dialog id="settings" aria-labelledby="settings-title">
+  <dialog id="settings" class="modal" aria-labelledby="settings-title">
     <form method="dialog" class="dialog">
-      <h2 id="settings-title" data-i18n="lib.settings"></h2>
+      <header class="dialog-head">
+        <h2 id="settings-title" tabindex="-1" data-i18n="lib.settings"></h2>
+      </header>
 
-      <section>
-        <h3><label for="lang" data-i18n="set.language"></label></h3>
-        <select id="lang">
-          <option value="auto" data-i18n="set.langAuto"></option>
-          <option value="fr">Français</option>
-          <option value="en">English</option>
-        </select>
-      </section>
+      <div class="dialog-body">
+        <fieldset class="section">
+          <legend class="section-title" data-i18n="set.theme"></legend>
+          <div id="theme-options" class="themes"></div>
+        </fieldset>
 
-      <section>
-        <h3 data-i18n="disk.title"></h3>
-        <p id="disk-status" class="muted"></p>
-        <div class="row-actions">
-          <button id="pick-dir" class="btn primary" type="button"></button>
-          <button id="grant-dir" class="btn" type="button" data-i18n="disk.grant" hidden></button>
-          <button id="sync-now" class="btn" type="button" data-i18n="disk.sync"></button>
-        </div>
-      </section>
+        <fieldset class="section">
+          <legend class="section-title" data-i18n="set.language"></legend>
+          <div class="segmented">
+            <label><input type="radio" name="lang" value="auto"><span data-i18n="set.langAuto"></span></label>
+            <label><input type="radio" name="lang" value="fr"><span lang="fr" data-i18n="set.langFr"></span></label>
+            <label><input type="radio" name="lang" value="en"><span lang="en" data-i18n="set.langEn"></span></label>
+          </div>
+        </fieldset>
 
-      <section>
-        <h3 data-i18n="set.media"></h3>
-        <label class="choice"><input type="radio" name="media" value="link"> <span data-i18n="set.mediaLink"></span></label>
-        <label class="choice"><input type="radio" name="media" value="text"> <span data-i18n="set.mediaText"></span></label>
-        <label class="choice"><input type="radio" name="media" value="images"> <span data-i18n="set.mediaImages"></span></label>
-        <p class="muted small" data-i18n="set.mediaNote"></p>
-      </section>
+        <section class="section">
+          <h3 class="section-title" data-i18n="disk.title"></h3>
+          <p id="disk-status" class="muted"></p>
+          <div class="row-actions">
+            <button id="pick-dir" class="btn primary" type="button"></button>
+            <button id="grant-dir" class="btn" type="button" data-i18n="disk.grant" hidden></button>
+            <button id="sync-now" class="btn" type="button" data-i18n="disk.sync"></button>
+          </div>
+        </section>
 
-      <section>
-        <h3 data-i18n="set.auto"></h3>
-        <label class="choice"><input id="auto-sort" type="checkbox"> <span data-i18n="set.autoToggle"></span></label>
-        <p class="muted small" data-i18n="set.autoNote"></p>
-        <button id="sort-inbox" class="btn" type="button" data-i18n="set.autoNow"></button>
-      </section>
+        <fieldset class="section">
+          <legend class="section-title" data-i18n="set.media"></legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="media" value="link"><span data-i18n="set.mediaLink"></span></label>
+            <label class="choice"><input type="radio" name="media" value="text"><span data-i18n="set.mediaText"></span></label>
+            <label class="choice"><input type="radio" name="media" value="images"><span data-i18n="set.mediaImages"></span></label>
+          </div>
+          <p class="muted small" data-i18n="set.mediaNote"></p>
+        </fieldset>
 
-      <section>
-        <h3 data-i18n="set.agent"></h3>
-        <p class="muted small" data-i18n="set.agentNote"></p>
-      </section>
+        <section class="section">
+          <h3 class="section-title" data-i18n="set.auto"></h3>
+          <div class="switch-row">
+            <label for="auto-sort" data-i18n="set.autoToggle"></label>
+            <button id="auto-sort" class="switch" type="button" role="switch" aria-checked="false" aria-describedby="auto-note"><span class="switch-thumb"></span></button>
+          </div>
+          <p id="auto-note" class="muted small" data-i18n="set.autoNote"></p>
+          <button id="sort-inbox" class="btn" type="button" data-i18n="set.autoNow"></button>
+        </section>
 
-      <section>
-        <h3 data-i18n="set.backup"></h3>
-        <div class="row-actions">
-          <button id="export" class="btn" type="button" data-i18n="set.export"></button>
-          <label class="btn" for="import" data-i18n="set.import"></label>
-          <input id="import" type="file" accept="application/json,.json" hidden>
-        </div>
-        <p class="muted small" data-i18n="set.uninstall"></p>
-      </section>
+        <section class="section">
+          <h3 class="section-title" data-i18n="set.agent"></h3>
+          <p class="muted small" data-i18n="set.agentNote"></p>
+        </section>
 
-      <div class="dialog-foot"><button class="btn primary" value="close" data-i18n="set.close"></button></div>
+        <section class="section">
+          <h3 class="section-title" data-i18n="set.backup"></h3>
+          <div class="row-actions">
+            <button id="export" class="btn" type="button" data-i18n="set.export"></button>
+            <button id="import-pick" class="btn" type="button" data-i18n="set.import"></button>
+            <input id="import" type="file" accept="application/json,.json" hidden>
+          </div>
+          <p class="muted small" data-i18n="set.uninstall"></p>
+        </section>
+      </div>
+
+      <footer class="dialog-foot"><button class="btn" type="submit" value="close" data-i18n="set.close"></button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="confirm" class="modal confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+    <form method="dialog" class="dialog">
+      <div class="confirm-text">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-body" class="muted"></p>
+      </div>
+      <footer class="dialog-foot">
+        <button id="confirm-cancel" class="btn" type="submit" value="cancel" data-i18n="dialog.cancel"></button>
+        <button id="confirm-ok" class="btn danger-solid" type="submit" value="ok"></button>
+      </footer>
     </form>
   </dialog>
 

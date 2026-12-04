@@ -24,8 +24,21 @@ Extension Chrome pour X/Twitter. Quand on met un tweet en signet, on le range au
 - « NetsuNest a été mis à jour : recharge la page. »
 
 ## Look
-- Direction : chaud et discret, « nid » : fond crème clair ou brun très sombre, accent ambre. Choisi par Claude le 2026-12-04, à valider par Haim.
-- Couleurs : accent `#c9822b`, accent fort `#a96619` (clair) / `#e09a43` (sombre), danger `#c23a2b`.
+- Direction : « nid » sur bleu nuit. Thème par défaut **Netsu**, tiré de l'icône : fond bleu nuit, accent ambre du signet, cyan de la mascotte pour le focus et les liens. Choisi par Haim le 2026-12-04, parce qu'il aime ces couleurs dans ses autres apps.
+- Thèmes : valeurs dans `extension/shared/themes.js` (seule source, appliquée en variables CSS à la page et au menu sur X).
+
+| Thème | Fond / panneau | Texte / atténué | Accent (texte dessus) | Focus | D'où ça vient |
+|---|---|---|---|---|---|
+| Netsu (défaut) | `#0b1722` / `#0f1e2e` | `#e4edf4` / `#8fa5b8` | `#f0a53c` (`#0b1722`) | cyan `#22d3e6` | Icône : tuile `#0b1722`, dégradé `#132838 → #060c13`, signet `#f0a53c`, mascotte `#00d2e5` |
+| Netsu clair | `#f3f6f9` / `#ffffff` | `#0f1e2e` / `#53687b` | `#c97d12` (`#0f1e2e`) | `#0890a1` | Netsu en clair ; neutres bleutés comme le thème « Clair » de NetsuRush (`#f4f6f9`) |
+| Crème | `#fbfaf8` / `#ffffff` | `#1d1a16` / `#6b645b` | `#c9822b` (`#1d1a16`) | `#a96619` | Premier look de NetsuNest |
+| Brun | `#121110` / `#1b1917` | `#ece7e0` / `#a39b90` | `#c9822b` (`#1d1a16`) | `#e09a43` | Premier look de NetsuNest, en sombre ; proche de « Braise » de NetsuRush |
+| Noir | `#000000` / `#0c0c0d` | `#f2f2f2` / `#a0a0a6` | `#f0a53c` (`#000000`) | `#f5b65a` | Noir pur, comme « Minuit » de NetsuRush (écrans OLED, pièce sombre) |
+| Comme le système | Netsu clair ou Netsu | | | | Suit le réglage clair/sombre du système |
+
+- Texte sur l'accent : toujours foncé (contraste ≥ 4,5:1 ; le blanc sur `#c9822b` ne fait que 3,1:1). Danger plein : texte blanc en clair, foncé en sombre.
+- Le menu sur X suit le clair ou sombre de la page X, pas celui du système, avec les couleurs du thème choisi : Netsu ↔ Netsu clair, Crème ↔ Brun, Noir ↔ Netsu clair.
 - Police : celle du système (`system-ui`), comme X, pour que le menu ne détonne pas.
-- Le menu sur X suit le thème de la page X (clair ou sombre), pas celui du système.
-- Rayons : 8 px (boutons), 10 px (cartes), 14 px (menus, fenêtres).
+- Rayons : 8 px (boutons, champs), 10 px (cartes), 14 px (menus, fenêtres). Ombre : une seule, sur les menus et fenêtres.
+- Contrôles : jamais ceux du navigateur. Radios, cases, interrupteur et barres de défilement dessinés avec les variables du thème ; en mode contraste élevé de Windows, radios et cases reviennent au natif.
+- Mouvement : 120 à 160 ms sur couleur, opacité et position ; rien avec `prefers-reduced-motion`.
