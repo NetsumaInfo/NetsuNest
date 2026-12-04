@@ -1,0 +1,11 @@
+{
+  "name": {
+    "message": "NetsuNest"
+  },
+  "description": {
+    "message": "Range tes signets X/Twitter dans tes propres dossiers, sauvegardés en local (Markdown + JSON)."
+  },
+  "actionTitle": {
+    "message": "Ouvrir ma bibliothèque NetsuNest"
+  }
+}

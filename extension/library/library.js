@@ -2,6 +2,7 @@ import { loadRootHandle, rootStatus, saveRootHandle, syncToDisk } from "../lib/s
 
 const $ = (id) => document.getElementById(id);
 const send = (message) => NestPicker.send(message);
+const { t } = NestI18n;
 
 let state = { folders: {}, tweets: {}, settings: {}, syncStatus: null };
 let view = { kind: "all" }; // all | inbox | folder
@@ -22,7 +23,10 @@ async function load() {
   state = await chrome.storage.local.get(["folders", "tweets", "settings", "syncStatus"]);
   state.folders ??= {};
   state.tweets ??= {};
-  state.settings = { media: "images", autoSort: false, ...(state.settings ?? {}) };
+  state.settings = { media: "images", autoSort: false, lang: "auto", ...(state.settings ?? {}) };
+  NestI18n.setLanguage(state.settings.lang);
+  NestI18n.translatePage();
+  document.title = t("lib.title");
   if (view.kind === "folder" && !state.folders[view.id]) view = { kind: "all" };
   render();
 }
@@ -50,7 +54,7 @@ const inFolder = (tweet, id) => tweet.folderIds.includes(id) || tweet.folderIds.
 function childrenOf(parentId, auto) {
   return Object.values(state.folders)
     .filter((f) => (f.parentId ?? null) === parentId && Boolean(f.auto) === auto)
-    .sort((a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" }));
+    .sort((a, b) => a.name.localeCompare(b.name, NestI18n.lang, { sensitivity: "base" }));
 }
 
 function navItem(label, count, isActive, onSelect, depth = 0) {
@@ -81,11 +85,11 @@ function folderItems(auto) {
 function renderSidebar() {
   const tweets = Object.values(state.tweets);
   $("views").replaceChildren(
-    navItem("Tous les tweets", tweets.length, view.kind === "all", () => { view = { kind: "all" }; render(); }),
-    navItem("À trier", tweets.filter((t) => t.folderIds.length === 0).length, view.kind === "inbox", () => { view = { kind: "inbox" }; render(); }),
+    navItem(t("lib.all"), tweets.length, view.kind === "all", () => { view = { kind: "all" }; render(); }),
+    navItem(t("lib.inbox"), tweets.filter((t) => t.folderIds.length === 0).length, view.kind === "inbox", () => { view = { kind: "inbox" }; render(); }),
   );
   const mine = folderItems(false);
-  $("my-folders").replaceChildren(...(mine.length ? mine : [el("li", { class: "muted small pad", textContent: "Pas encore de dossier." })]));
+  $("my-folders").replaceChildren(...(mine.length ? mine : [el("li", { class: "muted small pad", textContent: t("lib.noFolder") })]));
   const auto = folderItems(true);
   $("auto-head").hidden = auto.length === 0;
   $("auto-folders").replaceChildren(...auto);
@@ -111,13 +115,13 @@ function inlineInput({ placeholder, value = "", onSubmit, anchor }) {
 // ---------- main column ----------
 
 function currentTitle() {
-  if (view.kind === "inbox") return "À trier";
+  if (view.kind === "inbox") return t("lib.inbox");
   if (view.kind === "folder") {
     const folder = state.folders[view.id];
     const parent = folder.parentId && state.folders[folder.parentId];
     return parent ? `${parent.name} / ${folder.name}` : folder.name;
   }
-  return "Tous les tweets";
+  return t("lib.all");
 }
 
 function renderFolderActions() {
@@ -126,19 +130,19 @@ function renderFolderActions() {
   if (view.kind !== "folder") return;
   const folder = state.folders[view.id];
   if (folder.auto) {
-    box.append(el("button", { class: "btn primary", type: "button", textContent: "Garder ce dossier", title: "Le déplacer dans Mes dossiers", onclick: async () => { await act({ type: "adoptFolder", folderId: folder.id }); load(); } }));
+    box.append(el("button", { class: "btn primary", type: "button", textContent: t("lib.keep"), title: t("lib.keepHint"), onclick: async () => { await act({ type: "adoptFolder", folderId: folder.id }); load(); } }));
   }
   if (!folder.parentId && !folder.auto) {
-    box.append(el("button", { class: "btn", type: "button", textContent: "Sous-dossier", onclick: (e) => inlineInput({ placeholder: "Nom du sous-dossier", anchor: e.currentTarget, onSubmit: (name) => act({ type: "createFolder", path: `${folder.name} / ${name}` }) }) }));
+    box.append(el("button", { class: "btn", type: "button", textContent: t("lib.subfolder"), onclick: (e) => inlineInput({ placeholder: t("lib.subfolderName"), anchor: e.currentTarget, onSubmit: (name) => act({ type: "createFolder", path: `${folder.name} / ${name}` }) }) }));
   }
   box.append(
-    el("button", { class: "btn", type: "button", textContent: "Renommer", onclick: (e) => inlineInput({ placeholder: "Nouveau nom", value: folder.name, anchor: e.currentTarget, onSubmit: (name) => act({ type: "renameFolder", folderId: folder.id, name }) }) }),
+    el("button", { class: "btn", type: "button", textContent: t("lib.rename"), onclick: (e) => inlineInput({ placeholder: t("lib.newName"), value: folder.name, anchor: e.currentTarget, onSubmit: (name) => act({ type: "renameFolder", folderId: folder.id, name }) }) }),
     el("button", {
       class: "btn danger",
       type: "button",
-      textContent: "Supprimer le dossier",
+      textContent: t("lib.deleteFolder"),
       onclick: async () => {
-        if (!confirm(`Supprimer le dossier « ${folder.name} » ? Ses tweets restent dans ta bibliothèque.`)) return;
+        if (!confirm(t("lib.deleteFolderConfirm", { name: folder.name }))) return;
         await act({ type: "deleteFolder", folderId: folder.id });
         view = { kind: "all" };
         load();
@@ -164,40 +168,40 @@ function visibleTweets() {
 
 function formatDate(iso) {
   if (!iso) return "";
-  return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString(NestI18n.lang, { day: "numeric", month: "short", year: "numeric" });
 }
 
 function tweetCard(tweet) {
   const chips = tweet.folderIds.map((id) => state.folders[id]).filter(Boolean).map((f) =>
-    el("span", { class: `chip${f.auto ? " auto" : ""}`, textContent: f.auto ? `${f.name} (suggestion)` : f.name }),
+    el("span", { class: `chip${f.auto ? " auto" : ""}`, textContent: f.auto ? t("lib.suggestion", { name: f.name }) : f.name }),
   );
-  const media = (tweet.images ?? []).slice(0, 4).map((src) => el("img", { src: src.replace("name=orig", "name=small"), alt: "", loading: "lazy" }));
-  const arrange = el("button", { class: "btn", type: "button", textContent: "Ranger" });
+  const media = [...(tweet.images ?? []), ...(tweet.video?.poster ? [tweet.video.poster] : [])].slice(0, 4).map((src) => el("img", { src: src.replace("name=orig", "name=small"), alt: "", loading: "lazy" }));
+  const arrange = el("button", { class: "btn", type: "button", textContent: t("lib.arrange") });
   arrange.addEventListener("click", () =>
     NestPicker.open({ tweetId: tweet.id, anchor: arrange.getBoundingClientRect(), anchorEl: arrange, dark: matchMedia("(prefers-color-scheme: dark)").matches, onChange: load }),
   );
   return el("article", { class: "card" }, [
     el("div", { class: "card-head" }, [
-      el("strong", { textContent: tweet.author?.name ?? "Inconnu" }),
+      el("strong", { textContent: tweet.author?.name ?? t("lib.unknown") }),
       el("span", { class: "muted", textContent: `@${tweet.author?.handle ?? "?"} · ${formatDate(tweet.date)}` }),
     ]),
     tweet.text ? el("p", { class: "text", textContent: tweet.text }) : null,
     media.length ? el("div", { class: `media n${media.length}` }, media) : null,
-    tweet.video ? el("p", { class: "muted small", textContent: "Contient une vidéo (sur X)." }) : null,
+    tweet.video ? el("p", { class: "muted small", textContent: t("lib.video") }) : null,
     tweet.links?.length
       ? el("ul", { class: "links" }, tweet.links.map((l) => el("li", {}, el("a", { href: l.url, target: "_blank", rel: "noopener noreferrer", textContent: l.label || l.url }))))
       : null,
     el("div", { class: "card-foot" }, [
-      el("div", { class: "chips" }, chips.length ? chips : [el("span", { class: "chip muted", textContent: "À trier" })]),
+      el("div", { class: "chips" }, chips.length ? chips : [el("span", { class: "chip muted", textContent: t("lib.inbox") })]),
       el("div", { class: "row-actions" }, [
         arrange,
-        el("a", { class: "btn", href: tweet.url, target: "_blank", rel: "noopener noreferrer", textContent: "Ouvrir sur X" }),
+        el("a", { class: "btn", href: tweet.url, target: "_blank", rel: "noopener noreferrer", textContent: t("lib.openX") }),
         el("button", {
           class: "btn danger",
           type: "button",
-          textContent: "Retirer",
+          textContent: t("lib.remove"),
           onclick: async () => {
-            if (!confirm("Retirer ce tweet de ta bibliothèque ? Son fichier sur le disque sera supprimé aussi. Le signet sur X ne change pas.")) return;
+            if (!confirm(t("lib.removeConfirm"))) return;
             await act({ type: "deleteTweet", tweetId: tweet.id });
             load();
           },
@@ -209,10 +213,10 @@ function tweetCard(tweet) {
 
 function emptyState() {
   const total = Object.keys(state.tweets).length;
-  if (!total) return el("div", { class: "empty" }, [el("h2", { textContent: "Ta bibliothèque est vide" }), el("p", { textContent: "Sur X, clique sur le bouton signet d'un tweet : il arrive ici, et tu choisis son dossier." })]);
-  if ($("search").value.trim()) return el("div", { class: "empty" }, el("p", { textContent: "Aucun tweet ne correspond à ta recherche." }));
-  if (view.kind === "inbox") return el("div", { class: "empty" }, el("p", { textContent: "Rien à trier. Tout est rangé." }));
-  return el("div", { class: "empty" }, el("p", { textContent: "Ce dossier est vide." }));
+  if (!total) return el("div", { class: "empty" }, [el("h2", { textContent: t("lib.emptyTitle") }), el("p", { textContent: t("lib.emptyText") })]);
+  if ($("search").value.trim()) return el("div", { class: "empty" }, el("p", { textContent: t("lib.noMatch") }));
+  if (view.kind === "inbox") return el("div", { class: "empty" }, el("p", { textContent: t("lib.inboxEmpty") }));
+  return el("div", { class: "empty" }, el("p", { textContent: t("lib.folderEmpty") }));
 }
 
 // ---------- disk + settings ----------
@@ -222,16 +226,16 @@ async function renderDisk() {
   const sync = state.syncStatus;
   $("grant-dir").hidden = status.state !== "needs-permission";
   $("sync-now").disabled = status.state === "none";
-  $("pick-dir").textContent = status.state === "none" ? "Choisir un dossier" : "Changer de dossier";
+  $("pick-dir").textContent = t(status.state === "none" ? "disk.pick" : "disk.change");
   $("disk-status").textContent =
     status.state === "none"
-      ? "Aucun dossier choisi : tes tweets sont gardés seulement dans Chrome."
+      ? t("disk.none")
       : status.state === "needs-permission"
-        ? `Dossier « ${status.name} » : Chrome demande d'autoriser l'accès de nouveau.`
-        : `Dossier « ${status.name} ».${sync ? ` Dernière synchro : ${new Date(sync.at).toLocaleString("fr-FR")} — ${sync.message}.` : ""}`;
+        ? t("disk.needsPermission", { name: status.name })
+        : `${t("disk.ready", { name: status.name })}${sync ? ` ${t("disk.last", { date: new Date(sync.at).toLocaleString(NestI18n.lang), message: sync.message })}` : ""}`;
   const pill = $("sync-pill");
   pill.className = `pill ${status.state === "ready" && sync?.ok !== false ? "ok" : "warn"}`;
-  pill.textContent = status.state === "none" ? "Pas de dossier sur le disque" : status.state === "needs-permission" ? "Accès au dossier à autoriser" : sync?.ok === false ? "Synchro en erreur" : `Copié dans « ${status.name} »`;
+  pill.textContent = status.state === "none" ? t("pill.none") : status.state === "needs-permission" ? t("pill.permission") : sync?.ok === false ? t("pill.error") : t("pill.ok", { name: status.name });
 }
 
 async function syncHere() {
@@ -243,7 +247,7 @@ async function syncHere() {
       folders: full.folders ?? {},
       tweets: full.tweets ?? {},
       pendingDeletes: full.pendingDeletes ?? [],
-      settings: { media: "images", autoSort: false, ...(full.settings ?? {}) },
+      settings: { media: "images", autoSort: false, lang: "auto", ...(full.settings ?? {}) },
     });
     await act({ type: "applySyncOutcome", outcome });
   } catch (error) {
@@ -254,6 +258,7 @@ async function syncHere() {
 function renderSettings() {
   for (const radio of document.querySelectorAll("input[name=media]")) radio.checked = radio.value === state.settings.media;
   $("auto-sort").checked = Boolean(state.settings.autoSort);
+  $("lang").value = state.settings.lang;
 }
 
 function render() {
@@ -271,7 +276,7 @@ function render() {
 $("search").addEventListener("input", render);
 $("open-settings").addEventListener("click", () => $("settings").showModal());
 $("new-folder").addEventListener("click", (e) =>
-  inlineInput({ placeholder: "Nom (ex. Dev / IA)", anchor: e.currentTarget.parentElement, onSubmit: (path) => act({ type: "createFolder", path }) }),
+  inlineInput({ placeholder: t("lib.folderNameHint"), anchor: e.currentTarget.parentElement, onSubmit: (path) => act({ type: "createFolder", path }) }),
 );
 
 $("pick-dir").addEventListener("click", async () => {
@@ -296,12 +301,22 @@ $("sync-now").addEventListener("click", async () => {
 for (const radio of document.querySelectorAll("input[name=media]")) {
   radio.addEventListener("change", () => act({ type: "setSettings", settings: { media: radio.value } }));
 }
+$("lang").addEventListener("change", (e) => act({ type: "setSettings", settings: { lang: e.target.value } }));
+$("fetch-bookmarks").addEventListener("click", async () => {
+  const button = $("fetch-bookmarks");
+  button.disabled = true;
+  $("banner").textContent = t("lib.fetching");
+  $("banner").hidden = false;
+  const result = await act({ type: "fetchBookmarks" });
+  button.disabled = false;
+  if (result) $("banner").textContent = result.error === "login" ? t("lib.needLogin") : result.timeout ? t("lib.fetchTimeout") : t("lib.fetched", { added: result.added, seen: result.seen });
+});
 $("auto-sort").addEventListener("change", (e) => act({ type: "setSettings", settings: { autoSort: e.target.checked } }));
 $("sort-inbox").addEventListener("click", async () => {
   const result = await act({ type: "autoSortInbox" });
   if (result) {
     $("settings").close();
-    $("banner").textContent = result.sorted ? `${result.sorted} tweet(s) rangé(s) dans « Suggestions ».` : "Aucun tweet à trier n'a trouvé de dossier.";
+    $("banner").textContent = result.sorted ? t("lib.sorted", { count: result.sorted }) : t("lib.sortedNone");
     $("banner").hidden = false;
   }
 });
@@ -318,11 +333,11 @@ $("import").addEventListener("change", async (e) => {
   try {
     const result = await act({ type: "importLibrary", data: JSON.parse(await file.text()) });
     if (result) {
-      $("banner").textContent = `${result.added} tweet(s) importé(s).`;
+      $("banner").textContent = t("lib.imported", { count: result.added });
       $("banner").hidden = false;
     }
   } catch {
-    showError(new Error("Ce fichier n'est pas un JSON valide."));
+    showError(new Error(t("lib.badJson")));
   }
   e.target.value = "";
 });

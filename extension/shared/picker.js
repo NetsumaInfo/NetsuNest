@@ -38,6 +38,8 @@
     .error { color: #e0245e; padding: 4px 14px; font-size: 12px; }
   `;
 
+  const t = (key, vars) => globalThis.NestI18n.t(key, vars);
+
   function el(tag, props = {}, children = []) {
     const node = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
@@ -52,12 +54,12 @@
 
   async function send(message) {
     const response = await chrome.runtime.sendMessage(message);
-    if (!response?.ok) throw new Error(response?.error ?? "Pas de réponse de NetsuNest.");
+    if (!response?.ok) throw new Error(response?.error ?? t("picker.noReply"));
     return response.result;
   }
 
   function sortedFolders(folders) {
-    const byName = (a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" });
+    const byName = (a, b) => a.name.localeCompare(b.name, globalThis.NestI18n.lang, { sensitivity: "base" });
     const all = Object.values(folders);
     const out = [];
     for (const top of all.filter((f) => !f.parentId).sort(byName)) {
@@ -86,22 +88,22 @@
     const host = el("div", { "data-netsunest": "picker" });
     const shadow = host.attachShadow({ mode: "open" });
     shadow.append(el("style", { textContent: STYLE }));
-    const panel = el("div", { class: `panel${options.dark ? " dark" : ""}`, role: "dialog", "aria-label": "Ranger dans un dossier" });
+    const panel = el("div", { class: `panel${options.dark ? " dark" : ""}`, role: "dialog", "aria-label": t("picker.dialog") });
     shadow.append(panel);
     document.documentElement.append(host);
 
-    const search = el("input", { type: "search", placeholder: "Chercher ou créer (ex. Dev / IA)", "aria-label": "Chercher ou créer un dossier" });
+    const search = el("input", { type: "search", placeholder: t("picker.search"), "aria-label": t("picker.searchLabel") });
     const list = el("div", { class: "list" });
     const error = el("div", { class: "error", role: "alert" });
     panel.append(
       el("div", { class: "head" }, [
-        el("span", { class: "title", textContent: options.title ?? "Ranger dans…" }),
-        el("button", { class: "close", type: "button", "aria-label": "Fermer", textContent: "×", onclick: close }),
+        el("span", { class: "title", textContent: options.title ?? t("picker.title") }),
+        el("button", { class: "close", type: "button", "aria-label": t("picker.close"), textContent: "×", onclick: close }),
       ]),
       search,
       list,
       error,
-      el("div", { class: "foot", textContent: "Sans dossier, le tweet reste dans « À trier »." }),
+      el("div", { class: "foot", textContent: t("picker.foot") }),
     );
 
     place(panel, options.anchor);
@@ -153,13 +155,13 @@
         ]);
 
       if (mine.length) list.append(...mine.map(row));
-      if (auto.length) list.append(el("div", { class: "group", textContent: "Suggestions" }), ...auto.map(row));
-      if (!rows.length && !query) list.append(el("div", { class: "empty", textContent: "Aucun dossier pour l'instant. Tape un nom pour en créer un." }));
+      if (auto.length) list.append(el("div", { class: "group", textContent: t("picker.suggestions") }), ...auto.map(row));
+      if (!rows.length && !query) list.append(el("div", { class: "empty", textContent: t("picker.empty") }));
 
       const exact = rows.some(({ folder }) => fullName(folders, folder).toLowerCase() === query.replace(/\s*\/\s*/g, " / "));
       if (query && !exact) {
         list.append(
-          el("button", { class: "create", type: "button", textContent: `+ Créer « ${search.value.trim()} »`, onclick: createFromSearch }),
+          el("button", { class: "create", type: "button", textContent: t("picker.create", { name: search.value.trim() }), onclick: createFromSearch }),
         );
       }
     }

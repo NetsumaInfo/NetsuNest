@@ -5,10 +5,10 @@ const DEFAULT_STATE = {
   folders: {},
   tweets: {},
   pendingDeletes: [],
-  settings: { media: "images", autoSort: false },
+  settings: { media: "images", autoSort: false, lang: "auto" },
 };
 
-export const MEDIA_LEVELS = ["link", "text", "images", "all"];
+export const MEDIA_LEVELS = ["link", "text", "images"];
 
 let queue = Promise.resolve();
 
@@ -18,7 +18,8 @@ export async function readState() {
     folders: raw.folders ?? {},
     tweets: raw.tweets ?? {},
     pendingDeletes: raw.pendingDeletes ?? [],
-    settings: { ...DEFAULT_STATE.settings, ...(raw.settings ?? {}) },
+    // "all" was a fourth level, merged into "images" when video thumbnails joined it.
+    settings: { ...DEFAULT_STATE.settings, ...(raw.settings ?? {}), ...(raw.settings?.media === "all" ? { media: "images" } : {}) },
   };
 }
 

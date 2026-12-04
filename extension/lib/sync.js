@@ -4,6 +4,31 @@
 // hands that to the service worker, which applies it.
 
 import { MEDIA_DIR, desiredPaths, mediaFileName, tweetMarkdown } from "./files.js";
+import { OPS_DIR } from "./agent.js";
+
+// Reads and removes the agent's change files. Removed only once read: a file the agent
+// is still writing has a .tmp name and is left for the next sync.
+async function takeAgentOps(root) {
+  let dir;
+  try {
+    dir = await dirAt(root, OPS_DIR, false);
+  } catch {
+    return [];
+  }
+  const ops = [];
+  const names = [];
+  for await (const [name, handle] of dir.entries()) if (handle.kind === "file" && name.endsWith(".json")) names.push(name);
+  for (const name of names.sort()) {
+    try {
+      const file = await (await dir.getFileHandle(name)).getFile();
+      ops.push(JSON.parse(await file.text()));
+    } catch {
+      ops.push({ op: "invalid", file: name });
+    }
+    await dir.removeEntry(name);
+  }
+  return ops;
+}
 
 const DB_NAME = "netsunest";
 const STORE = "handles";
@@ -82,13 +107,14 @@ const key = (segments) => segments.join("/");
 
 async function downloadMedia(root, tweet, level) {
   const wanted = level === "images" || level === "all";
+  const poster = tweet.video?.poster;
   if (!wanted || tweet.mediaFiles?.length) return tweet.mediaFiles ?? [];
-  const urls = [...(tweet.images ?? []), ...(level === "all" && tweet.video?.poster ? [tweet.video.poster] : [])];
+  // The video's thumbnail is kept too: it gives the context of a post that is only a video.
+  const urls = [...(tweet.images ?? []).map((url, index) => [url, mediaFileName(tweet, index, url)]), ...(poster ? [[poster, `${tweet.id}-video.jpg`]] : [])];
   const files = [];
-  for (const [index, url] of urls.entries()) {
+  for (const [url, name] of urls) {
     const response = await fetch(url);
-    if (!response.ok) throw new Error(`Image introuvable (${response.status}) : ${url}`);
-    const name = mediaFileName(tweet, index, url, "image");
+    if (!response.ok) throw new Error(`${response.status} ${url}`);
     await writeFile(root, [MEDIA_DIR, name], await response.blob());
     files.push(name);
   }
@@ -98,13 +124,14 @@ async function downloadMedia(root, tweet, level) {
 // `root` is optional: tests pass a directory handle directly.
 export async function syncToDisk(state, root) {
   root ??= await loadRootHandle();
-  if (!root) return { skipped: "Aucun dossier choisi." };
+  if (!root) return { skipped: "sync.noFolder" };
   if ((await root.queryPermission({ mode: "readwrite" })) !== "granted") {
-    return { skipped: "Accès au dossier à autoriser de nouveau." };
+    return { skipped: "sync.permission" };
   }
   return navigator.locks.request("netsunest-sync", async () => {
     const results = {};
     const errors = [];
+    const agentOps = await takeAgentOps(root);
     for (const segments of state.pendingDeletes) await removeFile(root, segments);
 
     for (const tweet of Object.values(state.tweets)) {
@@ -137,6 +164,6 @@ export async function syncToDisk(state, root) {
       settings: state.settings,
     };
     await writeFile(root, ["index.json"], JSON.stringify(index, null, 2));
-    return { results, clearedDeletes: state.pendingDeletes.length, errors, at: new Date().toISOString() };
+    return { results, agentOps, clearedDeletes: state.pendingDeletes.length, errors, at: new Date().toISOString() };
   });
 }

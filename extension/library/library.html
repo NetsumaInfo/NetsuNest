@@ -3,84 +3,99 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NetsuNest — Ma bibliothèque</title>
+  <title>NetsuNest</title>
   <link rel="icon" href="../icons/48.png">
   <link rel="stylesheet" href="library.css">
 </head>
 <body>
   <header class="top">
     <div class="brand"><img src="../icons/48.png" alt="" width="24" height="24"> NetsuNest</div>
-    <input id="search" type="search" placeholder="Chercher dans mes tweets" aria-label="Chercher dans mes tweets">
+    <input id="search" type="search" data-i18n-placeholder="lib.search" data-i18n-label="lib.search">
     <span id="sync-pill" class="pill" role="status"></span>
-    <button id="open-settings" class="btn" type="button">Réglages</button>
+    <button id="fetch-bookmarks" class="btn" type="button" data-i18n="lib.fetch" data-i18n-title="lib.fetchHint"></button>
+    <button id="open-settings" class="btn" type="button" data-i18n="lib.settings"></button>
   </header>
 
   <div class="layout">
-    <nav class="side" aria-label="Dossiers">
+    <nav class="side" data-i18n-label="lib.myFolders">
       <ul id="views" class="folders"></ul>
       <div class="side-head">
-        <span>Mes dossiers</span>
-        <button id="new-folder" class="icon-btn" type="button" aria-label="Nouveau dossier" title="Nouveau dossier">+</button>
+        <span data-i18n="lib.myFolders"></span>
+        <button id="new-folder" class="icon-btn" type="button" data-i18n-label="lib.newFolder" data-i18n-title="lib.newFolder">+</button>
       </div>
       <ul id="my-folders" class="folders"></ul>
-      <div id="auto-head" class="side-head" hidden><span>Suggestions</span></div>
+      <div id="auto-head" class="side-head" hidden><span data-i18n="lib.suggestions"></span></div>
       <ul id="auto-folders" class="folders"></ul>
     </nav>
 
     <main>
       <div class="main-head">
-        <h1 id="view-title">Tous les tweets</h1>
+        <h1 id="view-title"></h1>
         <div id="folder-actions" class="row-actions"></div>
       </div>
-      <p id="banner" class="banner" hidden></p>
+      <p id="banner" class="banner" role="status" hidden></p>
       <div id="tweets" class="tweets"></div>
     </main>
   </div>
 
   <dialog id="settings" aria-labelledby="settings-title">
     <form method="dialog" class="dialog">
-      <h2 id="settings-title">Réglages</h2>
+      <h2 id="settings-title" data-i18n="lib.settings"></h2>
 
       <section>
-        <h3>Dossier sur le disque</h3>
+        <h3><label for="lang" data-i18n="set.language"></label></h3>
+        <select id="lang">
+          <option value="auto" data-i18n="set.langAuto"></option>
+          <option value="fr">Français</option>
+          <option value="en">English</option>
+        </select>
+      </section>
+
+      <section>
+        <h3 data-i18n="disk.title"></h3>
         <p id="disk-status" class="muted"></p>
         <div class="row-actions">
-          <button id="pick-dir" class="btn primary" type="button">Choisir un dossier</button>
-          <button id="grant-dir" class="btn" type="button" hidden>Autoriser l'accès</button>
-          <button id="sync-now" class="btn" type="button">Synchroniser maintenant</button>
+          <button id="pick-dir" class="btn primary" type="button"></button>
+          <button id="grant-dir" class="btn" type="button" data-i18n="disk.grant" hidden></button>
+          <button id="sync-now" class="btn" type="button" data-i18n="disk.sync"></button>
         </div>
       </section>
 
       <section>
-        <h3>Ce qu'on garde de chaque tweet</h3>
-        <label class="choice"><input type="radio" name="media" value="link"> Le lien seulement</label>
-        <label class="choice"><input type="radio" name="media" value="text"> Le texte et les liens</label>
-        <label class="choice"><input type="radio" name="media" value="images"> Le texte, les liens et les images</label>
-        <label class="choice"><input type="radio" name="media" value="all"> Tout : en plus, l'aperçu des vidéos</label>
-        <p class="muted small">Les vidéos restent sur X : NetsuNest garde leur image d'aperçu et le lien.</p>
+        <h3 data-i18n="set.media"></h3>
+        <label class="choice"><input type="radio" name="media" value="link"> <span data-i18n="set.mediaLink"></span></label>
+        <label class="choice"><input type="radio" name="media" value="text"> <span data-i18n="set.mediaText"></span></label>
+        <label class="choice"><input type="radio" name="media" value="images"> <span data-i18n="set.mediaImages"></span></label>
+        <p class="muted small" data-i18n="set.mediaNote"></p>
       </section>
 
       <section>
-        <h3>Tri automatique</h3>
-        <label class="choice"><input id="auto-sort" type="checkbox"> Ranger seul les nouveaux tweets que je ne range pas</label>
-        <p class="muted small">Il crée ses propres dossiers, dans « Suggestions », jamais dans les tiens. Tout se fait sur ton ordinateur.</p>
-        <button id="sort-inbox" class="btn" type="button">Trier « À trier » maintenant</button>
+        <h3 data-i18n="set.auto"></h3>
+        <label class="choice"><input id="auto-sort" type="checkbox"> <span data-i18n="set.autoToggle"></span></label>
+        <p class="muted small" data-i18n="set.autoNote"></p>
+        <button id="sort-inbox" class="btn" type="button" data-i18n="set.autoNow"></button>
       </section>
 
       <section>
-        <h3>Sauvegarde</h3>
+        <h3 data-i18n="set.agent"></h3>
+        <p class="muted small" data-i18n="set.agentNote"></p>
+      </section>
+
+      <section>
+        <h3 data-i18n="set.backup"></h3>
         <div class="row-actions">
-          <button id="export" class="btn" type="button">Exporter tout (JSON)</button>
-          <label class="btn" for="import">Importer…</label>
+          <button id="export" class="btn" type="button" data-i18n="set.export"></button>
+          <label class="btn" for="import" data-i18n="set.import"></label>
           <input id="import" type="file" accept="application/json,.json" hidden>
         </div>
-        <p class="muted small">Désinstaller NetsuNest efface la copie gardée dans Chrome. Ton dossier sur le disque, lui, n'est jamais effacé. Exporte avant de désinstaller si tu n'as pas choisi de dossier.</p>
+        <p class="muted small" data-i18n="set.uninstall"></p>
       </section>
 
-      <div class="dialog-foot"><button class="btn primary" value="close">Fermer</button></div>
+      <div class="dialog-foot"><button class="btn primary" value="close" data-i18n="set.close"></button></div>
     </form>
   </dialog>
 
+  <script src="../shared/i18n.js"></script>
   <script src="../shared/picker.js"></script>
   <script type="module" src="library.js"></script>
 </body>

@@ -96,12 +96,56 @@ const after = await library.evaluate(async () => {
 });
 console.log("after moving tweet 1 to À trier:", after);
 
+// Bookmarks made elsewhere (phone): fetched from X's bookmarks page in a background tab.
+// Signed out (real x.com): the extension must say so quickly.
+const t0 = Date.now();
+const signedOut = await sendMsg({ type: "fetchBookmarks" });
+console.log("fetch while signed out:", JSON.stringify(signedOut.result), `after ${Math.round((Date.now() - t0) / 1000)} s`);
+// Signed in: the importer on X's bookmarks page (the copy of X) scrolls and saves what is missing.
+// The tab the extension opens itself escapes Playwright's routing, so the test opens the page.
+const bm = await context.newPage();
+const done = new Promise((resolve) => setTimeout(resolve, 12000));
+await bm.goto("https://x.com/i/bookmarks#netsunest-import");
+await done;
+const fetched = { result: { badge: await bm.locator("[data-netsunest=import]").textContent() } };
+await bm.close();
+console.log("fetch bookmarks:", JSON.stringify(fetched.result));
+s = await library.evaluate(() => chrome.storage.local.get(["tweets"]));
+const v = s.tweets["1867000000000000003"];
+console.log("fetched video post:", JSON.stringify({ source: v?.source, video: v?.video }));
+
+// An agent's change, as the MCP server writes it, picked up by the next sync.
+const agent = await library.evaluate(async () => {
+  const { syncToDisk } = await import("../lib/sync.js");
+  const root = await navigator.storage.getDirectory();
+  const ops = await (await root.getDirectoryHandle(".netsunest-agent", { create: true })).getDirectoryHandle("ops", { create: true });
+  const w = await (await ops.getFileHandle("1-a.json", { create: true })).createWritable();
+  await w.write(JSON.stringify({ op: "file", tweetId: "1867000000000000002", folders: ["Cuisine"], mode: "replace" }));
+  await w.close();
+  const sync = async () => {
+    const st = await chrome.storage.local.get(["folders", "tweets", "pendingDeletes", "settings"]);
+    const outcome = await syncToDisk({ ...st, pendingDeletes: st.pendingDeletes ?? [] }, root);
+    await chrome.runtime.sendMessage({ type: "applySyncOutcome", outcome });
+    return outcome;
+  };
+  const first = await sync();
+  await sync(); // writes the moved file
+  const st = await chrome.storage.local.get(["folders", "tweets"]);
+  const t = st.tweets["1867000000000000002"];
+  const list = [];
+  async function walk(dir, prefix) { for await (const [n, h] of dir.entries()) h.kind === "directory" ? await walk(h, prefix + n + "/") : list.push(prefix + n); }
+  await walk(root, "");
+  return { opsRead: first.agentOps, folders: t.folderIds.map((id) => st.folders[id].name + (st.folders[id].auto ? " (suggestion)" : "")), sortedBy: t.sortedBy, files: list };
+});
+console.log("agent op:", JSON.stringify(agent, null, 1));
+
+await sendMsg({ type: "setSettings", settings: { lang: "en" } });
 await library.bringToFront();
 await library.reload();
 await library.waitForTimeout(500);
 await library.screenshot({ path: path.join(out, "3-library.png") });
 await library.locator("#open-settings").click();
 await library.waitForTimeout(300);
-await library.screenshot({ path: path.join(out, "4-settings.png") });
+await library.screenshot({ path: path.join(out, "4-settings-en.png") });
 await browser.close();
 chrome.kill();

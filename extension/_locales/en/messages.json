@@ -1,0 +1,11 @@
+{
+  "name": {
+    "message": "NetsuNest"
+  },
+  "description": {
+    "message": "Files your X/Twitter bookmarks into your own folders, saved locally (Markdown + JSON)."
+  },
+  "actionTitle": {
+    "message": "Open my NetsuNest library"
+  }
+}

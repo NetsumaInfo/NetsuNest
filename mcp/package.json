@@ -1,0 +1,15 @@
+{
+  "name": "netsunest-mcp",
+  "private": true,
+  "version": "0.1.0",
+  "description": "MCP server (NetsuGate code mode) that lets an AI agent read and file the posts NetsuNest saved on disk.",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "server.js",
+  "bin": { "netsunest-mcp": "server.js" },
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test test/*.test.js" },
+  "dependencies": {
+    "netsugate": "github:NetsumaInfo/NetsuGate#1b72fda3e8ad1804e258e938ec08fba0f8ddfe26"
+  }
+}

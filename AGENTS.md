@@ -13,6 +13,10 @@ Extension Chrome (Manifest V3) pour X/Twitter : au clic sur le signet, le tweet 
 | `extension/lib/autosort.js` | Tri auto local par mots-clés et domaines |
 | `extension/content/extract.js` | Lecture d'un tweet dans le DOM de X : **tous** les sélecteurs X sont ici |
 | `extension/content/content.js` | Écoute le clic sur `[data-testid=bookmark]` |
+| `extension/content/importer.js` | Récupère les signets sur `x.com/i/bookmarks#netsunest-import` (onglet ouvert par le service worker) |
+| `extension/shared/i18n.js` | Tous les textes, en français (source) et en anglais |
+| `extension/lib/agent.js` | Applique les changements de l'agent (`.netsunest-agent/ops/*.json` dans le dossier du disque) |
+| `mcp/` | Serveur MCP (NetsuGate code mode) : lit `index.json`, écrit les changements de l'agent |
 | `extension/shared/picker.js` | Menu de rangement (script classique, partagé par X et la bibliothèque) |
 | `extension/library/` | Page bibliothèque et réglages |
 | `test/e2e.mjs`, `test/fixture-x.html` | Test de bout en bout sur une copie du DOM de X |
@@ -21,7 +25,8 @@ Extension Chrome (Manifest V3) pour X/Twitter : au clic sur le signet, le tweet 
 | Tâche | Commande |
 |---|---|
 | Test de bout en bout (Chrome réel, extension chargée) | `node test/e2e.mjs <chemin vers playwright-core> [dossier de sortie]` |
-| Redessiner les icônes provisoires | `node scripts/make-icons.mjs` |
+| Tests du serveur MCP | `cd mcp && NETSUGATE_PATH=<NetsuGate local> node --test test/server.test.js` (sans la variable : `npm install` d'abord) |
+| Lancer le serveur MCP | `node mcp/server.js <dossier NetsuNest>` |
 
 Pas de build, pas de dépendances : charger `extension/` via `chrome://extensions` → « Charger l'extension non empaquetée ».
 
@@ -30,4 +35,6 @@ Pas de build, pas de dépendances : charger `extension/` via `chrome://extension
 - Toute écriture de données passe par un message au service worker ; `sync.js` n'écrit jamais dans `chrome.storage`.
 - Chaque modification d'un tweet appelle `touch(tweet)` (incrémente `rev`) pour que la synchro réécrive son fichier.
 - Retirer un signet sur X ne supprime rien dans NetsuNest (décision produit).
-- Les content scripts ne peuvent pas importer de modules : `picker.js` et `extract.js` restent des scripts classiques.
+- Les content scripts ne peuvent pas importer de modules : `picker.js`, `extract.js` et `i18n.js` restent des scripts classiques.
+- Aucun texte visible en dur : ajouter la clé dans `shared/i18n.js`, en `fr` et en `en`.
+- Le serveur MCP n'écrit jamais `index.json` ni les `.md` : il ne dépose que des fichiers dans `.netsunest-agent/ops/` (nom `.tmp` puis renommé).
