@@ -1,7 +1,7 @@
 # DESIGN.md — NetsuNest
 
 ## Product
-Extension Chrome pour X/Twitter. Quand on met un tweet en signet, on le range aussi dans ses propres dossiers, sauvegardés en local. Utilisateur : Haim, sur ordinateur, en pleine lecture de son fil ; le menu doit se faire oublier en une seconde.
+Extension Chrome pour X/Twitter. Quand on met un tweet en signet, on le range aussi dans ses propres dossiers, sauvegardés en local. Utilisateur : son auteur, sur ordinateur, en pleine lecture de son fil ; le menu doit se faire oublier en une seconde.
 
 ## Voice
 - Langue : français seulement (fr-FR), tutoiement.
@@ -24,7 +24,7 @@ Extension Chrome pour X/Twitter. Quand on met un tweet en signet, on le range au
 - « NetsuNest a été mis à jour : recharge la page. »
 
 ## Look
-- Direction : « nid » sur bleu nuit. Thème par défaut **Netsu**, tiré de l'icône : fond bleu nuit, accent ambre du signet, cyan de la mascotte pour le focus et les liens. Choisi par Haim le 2026-12-04, parce qu'il aime ces couleurs dans ses autres apps.
+- Direction : « nid » sur bleu nuit. Thème par défaut **Netsu**, tiré de l'icône : fond bleu nuit, accent ambre du signet, cyan de la mascotte pour le focus et les liens. Choisi le 2026-12-04, pour reprendre les couleurs des autres apps Netsu.
 - Thèmes : valeurs dans `extension/shared/themes.js` (seule source, appliquée en variables CSS à la page et au menu sur X).
 
 | Thème | Fond / panneau | Texte / atténué | Accent (texte dessus) | Focus | D'où ça vient |

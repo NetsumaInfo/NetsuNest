@@ -10,6 +10,6 @@
   "engines": { "node": ">=22" },
   "scripts": { "test": "node --test test/*.test.js" },
   "dependencies": {
-    "netsugate": "github:NetsumaInfo/NetsuGate#1b72fda3e8ad1804e258e938ec08fba0f8ddfe26"
+    "netsugate": "https://codeload.github.com/NetsumaInfo/NetsuGate/tar.gz/1fe1eaa939fc145d68ef61f23c08143739141aed"
   }
 }
