@@ -293,7 +293,11 @@ function tweetCard(tweet) {
   const chips = tweet.folderIds.map((id) => state.folders[id]).filter(Boolean).map((f) =>
     el("span", { class: `chip${f.auto ? " auto" : ""}`, textContent: f.auto ? t("lib.suggestion", { name: f.name }) : f.name }),
   );
-  const media = [...(tweet.images ?? []), ...(tweet.video?.poster ? [tweet.video.poster] : [])].slice(0, 4).map((src) => el("img", { src: src.replace("name=orig", "name=small"), alt: "", loading: "lazy" }));
+  // A video with its file (from FxTwitter) plays here; without it, its thumbnail stands in.
+  const player = tweet.video?.url
+    ? el("video", { class: "player", src: tweet.video.url, poster: tweet.video.poster ?? "", controls: true, preload: "none", playsInline: true })
+    : null;
+  const media = [...(tweet.images ?? []), ...(!player && tweet.video?.poster ? [tweet.video.poster] : [])].slice(0, 4).map((src) => el("img", { src: src.replace("name=orig", "name=small"), alt: "", loading: "lazy" }));
   const arrange = el("button", { class: "btn", type: "button", textContent: t("lib.arrange") });
   arrange.addEventListener("click", () =>
     NestPicker.open({ tweetId: tweet.id, anchor: arrange.getBoundingClientRect(), anchorEl: arrange, dark: document.documentElement.style.colorScheme === "dark", onChange: load }),
@@ -305,7 +309,8 @@ function tweetCard(tweet) {
     ]),
     tweet.text ? el("p", { class: "text", textContent: tweet.text }) : null,
     media.length ? el("div", { class: `media n${media.length}` }, media) : null,
-    tweet.video ? el("p", { class: "muted small", textContent: t("lib.video") }) : null,
+    player,
+    tweet.video && !player ? el("p", { class: "muted small", textContent: t("lib.video") }) : null,
     tweet.links?.length
       ? el("ul", { class: "links" }, tweet.links.map((l) => el("li", {}, el("a", { href: l.url, target: "_blank", rel: "noopener noreferrer", textContent: l.label || l.url }))))
       : null,
@@ -386,6 +391,7 @@ async function syncHere() {
 
 function renderSettings() {
   for (const radio of document.querySelectorAll("input[name=media]")) radio.checked = radio.value === state.settings.media;
+  for (const radio of document.querySelectorAll("input[name=autoFetch]")) radio.checked = radio.value === (state.settings.autoFetch ?? "off");
   $("auto-sort").setAttribute("aria-checked", String(Boolean(state.settings.autoSort)));
   for (const radio of document.querySelectorAll("input[name=lang]")) radio.checked = radio.value === state.settings.lang;
   renderThemeOptions();
@@ -432,6 +438,9 @@ $("sync-now").addEventListener("click", async () => {
 for (const radio of document.querySelectorAll("input[name=media]")) {
   radio.addEventListener("change", () => act({ type: "setSettings", settings: { media: radio.value } }));
 }
+for (const radio of document.querySelectorAll("input[name=autoFetch]")) {
+  radio.addEventListener("change", () => act({ type: "setSettings", settings: { autoFetch: radio.value } }));
+}
 for (const radio of document.querySelectorAll("input[name=lang]")) {
   radio.addEventListener("change", () => act({ type: "setSettings", settings: { lang: radio.value } }));
 }
@@ -446,7 +455,8 @@ $("fetch-bookmarks").addEventListener("click", async () => {
   const result = await act({ type: "fetchBookmarks" });
   button.removeAttribute("aria-busy");
   button.removeAttribute("aria-disabled");
-  if (result) $("banner").textContent = result.error === "login" ? t("lib.needLogin") : result.timeout ? t("lib.fetchTimeout") : t("lib.fetched", { added: result.added, seen: result.seen });
+  const errors = { login: "lib.needLogin", noPage: "lib.fetchNoPage", closed: "lib.fetchClosed" };
+  if (result) $("banner").textContent = errors[result.error] ? t(errors[result.error]) : result.timeout ? t("lib.fetchTimeout") : t("lib.fetched", { added: result.added, seen: result.seen });
 });
 $("auto-sort").addEventListener("click", (e) => {
   const on = e.currentTarget.getAttribute("aria-checked") !== "true";
@@ -486,4 +496,8 @@ $("import").addEventListener("change", async (e) => {
 
 chrome.storage.onChanged.addListener(() => load());
 
-load().then(syncHere);
+load().then(() => {
+  // Opened from the popup's "All settings".
+  if (location.hash === "#settings") openDialog($("settings"));
+  return syncHere();
+});

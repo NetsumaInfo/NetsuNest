@@ -1,5 +1,6 @@
 import "./shared/i18n.js";
 import { applyAgentOp } from "./lib/agent.js";
+import { fetchFx, mergeFx } from "./lib/fx.js";
 import { suggestFolder } from "./lib/autosort.js";
 import {
   MEDIA_LEVELS,
@@ -21,11 +22,24 @@ async function tr(key, vars) {
 
 // Picks up the agent's changes even when nothing happens in the browser.
 chrome.alarms.create("netsunest-sync", { periodInMinutes: 1 });
-chrome.alarms.onAlarm.addListener((alarm) => alarm.name === "netsunest-sync" && runSync());
-
-chrome.action.onClicked.addListener(() => {
-  chrome.tabs.create({ url: chrome.runtime.getURL("library/library.html") });
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "netsunest-sync") runSync();
+  if (alarm.name === "netsunest-fetch") fetchBookmarks({ background: true });
 });
+
+// Automatic fetch of every X bookmark: off, every 6 hours, or every 24 hours.
+const FETCH_EVERY = { "6h": 6 * 60, "24h": 24 * 60 };
+async function scheduleFetch() {
+  const { settings } = await chrome.storage.local.get("settings");
+  const minutes = FETCH_EVERY[settings?.autoFetch];
+  const current = await chrome.alarms.get("netsunest-fetch");
+  if (!minutes) return chrome.alarms.clear("netsunest-fetch");
+  if (current?.periodInMinutes !== minutes) chrome.alarms.create("netsunest-fetch", { delayInMinutes: 1, periodInMinutes: minutes });
+}
+scheduleFetch();
+chrome.storage.onChanged.addListener((changes) => changes.settings && scheduleFetch());
+
+
 
 let syncTimer = null;
 function scheduleSync() {
@@ -90,6 +104,39 @@ function pruneEmptyAutoFolders(state) {
   }
 }
 
+// FxTwitter fills what X's page lacks (video files, full text). One request at a time, in the
+// background, after the post is saved; a failure leaves the post as X's page gave it.
+const fxQueue = [];
+let fxRunning = false;
+function enrichLater(ids) {
+  fxQueue.push(...ids);
+  if (!fxRunning) runFx();
+}
+async function runFx() {
+  fxRunning = true;
+  while (fxQueue.length) {
+    const id = fxQueue.shift();
+    const { settings } = await chrome.storage.local.get("settings");
+    if (settings?.useFx === false) continue;
+    try {
+      const fx = await fetchFx(id);
+      await update((state) => {
+        const tweet = state.tweets[id];
+        if (!tweet) return;
+        Object.assign(tweet, mergeFx(tweet, fx));
+        touch(tweet);
+      });
+      scheduleSync();
+    } catch {
+      // Deleted or private post, or FxTwitter down: keep what X's page gave.
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  fxRunning = false;
+}
+// Posts saved before FxTwitter was used, or while it failed.
+chrome.storage.local.get("tweets").then(({ tweets }) => enrichLater(Object.values(tweets ?? {}).filter((t) => !t.fx).map((t) => t.id)));
+
 function addTweet(state, tweet) {
   const existing = state.tweets[tweet.id];
   if (existing) return { tweet: existing, created: false };
@@ -99,33 +146,53 @@ function addTweet(state, tweet) {
   return { tweet: saved, created: true };
 }
 
-// Opens X's bookmarks page in a background tab; the content script scrolls it and sends
-// what it finds (see content/importer.js), then reports here.
+// Opens X's bookmarks page in a small window of its own; the content script there scrolls it
+// and sends what it finds (see content/importer.js), then reports here. A window, not a
+// background tab: Chrome stops drawing hidden tabs, and X then loads no more posts.
+// X now serves bookmarks at /i/history (tab "Bookmarks"); /i/bookmarks redirects there.
+const BOOKMARKS_URL = "https://x.com/i/bookmarks";
+const LOGIN_PATH = /^\/(login|logout|i\/flow\/|i\/jf\/onboarding)/;
+const HELLO_MS = 45 * 1000;
+const IDLE_MS = 3 * 60 * 1000; // no batch from X for this long: give up. A full fetch has no time limit.
 let importJob = null;
-function fetchBookmarks() {
+function fetchBookmarks({ background = false } = {}) {
   if (importJob) return importJob.promise;
   let finish;
   const promise = new Promise((resolve) => (finish = resolve));
   importJob = { promise, tabId: null };
   importJob.finish = (result, tabId) => {
     clearTimeout(importJob?.timer);
-    const id = tabId ?? importJob?.tabId;
+    clearTimeout(importJob?.helloTimer);
+    const windowId = importJob?.windowId;
     importJob = null;
-    if (id) chrome.tabs.remove(id).catch(() => {});
+    if (windowId) chrome.windows.remove(windowId).catch(() => {});
+    // The popup that asked is closed by then: the result waits in storage, and on the icon.
+    chrome.storage.local.set({ lastImport: { ...result, at: new Date().toISOString() } });
+    chrome.action.setBadgeBackgroundColor({ color: "#f0a53c" });
+    chrome.action.setBadgeText({ text: result.added ? `+${result.added}` : result.error ? "!" : "" });
     finish(result);
   };
-  importJob.timer = setTimeout(() => importJob?.finish({ added: 0, seen: 0, timeout: true }), 5 * 60 * 1000);
-  chrome.tabs.create({ url: "https://x.com/i/bookmarks#netsunest-import", active: false }).then((tab) => {
-    if (importJob) importJob.tabId = tab.id;
+  importJob.idle = () => {
+    clearTimeout(importJob.timer);
+    importJob.timer = setTimeout(() => importJob?.finish({ added: 0, seen: 0, timeout: true }), IDLE_MS);
+  };
+  importJob.idle();
+  importJob.helloTimer = setTimeout(() => importJob?.finish({ added: 0, seen: 0, error: "noPage" }), HELLO_MS);
+  chrome.windows.create({ url: BOOKMARKS_URL, type: "popup", width: 520, height: 760, focused: !background }).then((win) => {
+    if (!importJob) return chrome.windows.remove(win.id).catch(() => {});
+    importJob.windowId = win.id;
+    importJob.tabId = win.tabs?.[0]?.id ?? null;
   });
   return promise;
 }
 
 // X sends a signed-out visitor to its login page: say so at once instead of waiting.
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
-  if (!importJob || tabId !== importJob.tabId || change.status !== "complete" || !tab.url) return;
-  const { pathname } = new URL(tab.url);
-  if (pathname !== "/i/bookmarks") importJob.finish({ added: 0, seen: 0, error: "login" });
+  if (!importJob || tabId !== importJob.tabId || !tab.url) return;
+  if (LOGIN_PATH.test(new URL(tab.url).pathname)) importJob.finish({ added: 0, seen: 0, error: "login" });
+});
+chrome.windows.onRemoved.addListener((windowId) => {
+  if (importJob && windowId === importJob.windowId) importJob.finish({ added: 0, seen: 0, error: "closed" });
 });
 
 function dropTweetFiles(state, tweet) {
@@ -134,20 +201,32 @@ function dropTweetFiles(state, tweet) {
 
 const handlers = {
   async saveTweet({ tweet }) {
-    return update((state) => addTweet(state, tweet));
+    const result = await update((state) => addTweet(state, tweet));
+    if (result.created) enrichLater([tweet.id]);
+    return result;
   },
 
   // From the bookmarks page, in batches: tells how many were new.
-  async saveTweets({ tweets }) {
+  async saveTweets({ tweets }, sender) {
+    if (importJob && sender.tab?.id === importJob.tabId) importJob.idle();
     return update(async (state) => {
       let added = 0;
-      for (const tweet of tweets) if (addTweet(state, { ...tweet, source: "x-bookmarks" }).created) added++;
+      const fresh = [];
+      for (const tweet of tweets) if (addTweet(state, { ...tweet, source: "x-bookmarks" }).created) { added++; fresh.push(tweet.id); }
+      enrichLater(fresh);
       return { added, known: tweets.length - added };
     });
   },
 
   async fetchBookmarks() {
     return fetchBookmarks();
+  },
+
+  // The importer runs only in the tab NetsuNest opened, whatever address X gives it.
+  async importHello(_message, sender) {
+    const mine = Boolean(importJob) && sender.tab?.id === importJob.tabId;
+    if (mine) clearTimeout(importJob.helloTimer);
+    return { run: mine };
   },
 
   async importDone({ added, seen }, sender) {

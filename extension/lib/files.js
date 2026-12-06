@@ -67,13 +67,13 @@ export function tweetMarkdown(state, tweet, pathSegments) {
     lines.push("");
   }
   const media = tweet.mediaFiles ?? [];
-  if ((level === "images" || level === "all") && (tweet.images?.length || tweet.video?.poster || media.length)) {
+  if ((level === "images" || level === "videos") && (tweet.images?.length || tweet.video?.poster || media.length)) {
     lines.push(`## ${t(state, "md.media")}`, "");
-    if (media.length) for (const file of media) lines.push(`![${file.endsWith("-video.jpg") ? t(state, "md.video") : ""}](${toRoot}${MEDIA_DIR}/${file})`);
+    if (media.length) for (const file of media) lines.push(file.endsWith(".mp4") ? `- [${t(state, "md.videoFile")}](${toRoot}${MEDIA_DIR}/${file})` : `![${file.endsWith("-video.jpg") ? t(state, "md.video") : ""}](${toRoot}${MEDIA_DIR}/${file})`);
     else for (const url of tweet.images) lines.push(`![](${url})`);
     lines.push("");
   }
-  if (tweet.video && level !== "link") {
+  if (tweet.video && level !== "link" && !media.some((f) => f.endsWith(".mp4"))) {
     lines.push(t(state, "md.videoOnX"), "");
   }
   lines.push(`[${t(state, "md.openX")}](${tweet.url})`, "");

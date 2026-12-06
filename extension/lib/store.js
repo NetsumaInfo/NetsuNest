@@ -8,7 +8,7 @@ const DEFAULT_STATE = {
   settings: { media: "images", autoSort: false, lang: "auto" },
 };
 
-export const MEDIA_LEVELS = ["link", "text", "images"];
+export const MEDIA_LEVELS = ["link", "text", "images", "videos"];
 
 let queue = Promise.resolve();
 

@@ -1,0 +1,37 @@
+/* The toolbar popup. Components and colours come from library.css and shared/themes.js. */
+body.popup { width: 340px; padding: 14px; display: grid; gap: 14px; font-size: 14px; }
+.p-head { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.p-head img { border-radius: 6px; }
+.p-head .pill { font-size: 12px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+
+.p-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; }
+.p-stats div { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; }
+.p-stats dt { color: var(--muted); font-size: 12px; }
+.p-stats dd { margin: 2px 0 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.p-actions { display: grid; gap: 8px; }
+.p-actions .btn { justify-content: center; text-align: center; width: 100%; }
+.p-actions p { margin: 0; min-height: 1em; }
+.p-actions p:empty { display: none; }
+
+.p-settings { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+.p-title { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.p-row { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
+.p-row legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+.p-row .segmented { display: flex; }
+.p-row .segmented label { flex: 1; text-align: center; }
+.p-row .segmented span { padding: 5px 8px; font-size: 13px; }
+.p-row.switch-row { display: flex; align-items: center; justify-content: space-between; }
+.p-row.switch-row label { font-weight: 600; }
+
+.dots { display: flex; gap: 8px; flex-wrap: wrap; }
+.dot { position: relative; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; border: 2px solid var(--line); overflow: hidden; display: flex; }
+.dot input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.dot i { flex: 1; }
+.dot:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+.dot:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 4px; }
+
+.p-foot { border-top: 1px solid var(--line); padding-top: 10px; display: flex; justify-content: center; }
+.link-btn { all: unset; cursor: pointer; color: var(--link); font-weight: 600; padding: 4px 8px; border-radius: 6px; }
+.link-btn:hover { text-decoration: underline; }
+.link-btn:focus-visible { outline: 2px solid var(--focus); }

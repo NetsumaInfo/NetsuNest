@@ -106,13 +106,19 @@ async function removeEmptyParents(root, dirSegments) {
 const key = (segments) => segments.join("/");
 
 async function downloadMedia(root, tweet, level) {
-  const wanted = level === "images" || level === "all";
+  if (level !== "images" && level !== "videos") return tweet.mediaFiles ?? [];
   const poster = tweet.video?.poster;
-  if (!wanted || tweet.mediaFiles?.length) return tweet.mediaFiles ?? [];
   // The video's thumbnail is kept too: it gives the context of a post that is only a video.
-  const urls = [...(tweet.images ?? []).map((url, index) => [url, mediaFileName(tweet, index, url)]), ...(poster ? [[poster, `${tweet.id}-video.jpg`]] : [])];
-  const files = [];
+  // The video file itself (from FxTwitter) only at the "videos" level: it can weigh megabytes.
+  const urls = [
+    ...(tweet.images ?? []).map((url, index) => [url, mediaFileName(tweet, index, url)]),
+    ...(poster ? [[poster, `${tweet.id}-video.jpg`]] : []),
+    ...(level === "videos" ? (tweet.videos ?? []).map((v, i) => [v.url, `${tweet.id}-video${i ? i + 1 : ""}.mp4`]) : []),
+  ];
+  // Already written files stay; only the missing ones are fetched (a video may arrive later).
+  const files = [...(tweet.mediaFiles ?? [])];
   for (const [url, name] of urls) {
+    if (files.includes(name)) continue;
     const response = await fetch(url);
     if (!response.ok) throw new Error(`${response.status} ${url}`);
     await writeFile(root, [MEDIA_DIR, name], await response.blob());

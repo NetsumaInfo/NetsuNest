@@ -13,7 +13,10 @@ Extension Chrome (Manifest V3) pour X/Twitter : au clic sur le signet, le tweet 
 | `extension/lib/autosort.js` | Tri auto local par mots-clés et domaines |
 | `extension/content/extract.js` | Lecture d'un tweet dans le DOM de X : **tous** les sélecteurs X sont ici |
 | `extension/content/content.js` | Écoute le clic sur `[data-testid=bookmark]` |
-| `extension/content/importer.js` | Récupère les signets sur `x.com/i/bookmarks#netsunest-import` (onglet ouvert par le service worker) |
+| `extension/content/importer.js` | Récupère **tous** les signets dans la fenêtre que le service worker ouvre (`/i/bookmarks` redirige vers `/i/history`) ; tourne seulement si le service worker répond `importHello` |
+| `extension/lib/fx.js` | Complète un post via l'API FxTwitter (fichier vidéo, texte long) |
+| `extension/popup/` | Petite fenêtre au clic sur l'icône |
+| `test/intercept.mjs` | Faux X pour le test (CDP) : sert aussi les onglets ouverts par l'extension et son service worker |
 | `extension/shared/i18n.js` | Tous les textes, en français (source) et en anglais |
 | `extension/lib/agent.js` | Applique les changements de l'agent (`.netsunest-agent/ops/*.json` dans le dossier du disque) |
 | `mcp/` | Serveur MCP (NetsuGate code mode) : lit `index.json`, écrit les changements de l'agent |

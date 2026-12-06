@@ -72,11 +72,22 @@
         </section>
 
         <fieldset class="section">
+          <legend class="section-title" data-i18n="set.autoFetch"></legend>
+          <div class="segmented">
+            <label><input type="radio" name="autoFetch" value="off"><span data-i18n="set.autoFetchOff"></span></label>
+            <label><input type="radio" name="autoFetch" value="6h"><span data-i18n="set.autoFetch6h"></span></label>
+            <label><input type="radio" name="autoFetch" value="24h"><span data-i18n="set.autoFetch24h"></span></label>
+          </div>
+          <p class="muted small" data-i18n="set.autoFetchNote"></p>
+        </fieldset>
+
+        <fieldset class="section">
           <legend class="section-title" data-i18n="set.media"></legend>
           <div class="choices">
             <label class="choice"><input type="radio" name="media" value="link"><span data-i18n="set.mediaLink"></span></label>
             <label class="choice"><input type="radio" name="media" value="text"><span data-i18n="set.mediaText"></span></label>
             <label class="choice"><input type="radio" name="media" value="images"><span data-i18n="set.mediaImages"></span></label>
+            <label class="choice"><input type="radio" name="media" value="videos"><span data-i18n="set.mediaVideos"></span></label>
           </div>
           <p class="muted small" data-i18n="set.mediaNote"></p>
         </fieldset>

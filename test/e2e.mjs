@@ -23,8 +23,8 @@ const { id: extId } = await cdp.send("Extensions.loadUnpacked", { path: path.joi
 console.log("extension id:", extId);
 
 const context = browser.contexts()[0];
-await context.route("https://x.com/**", (r) => r.fulfill({ contentType: "text/html", body: readFileSync(path.join(here, "fixture-x.html")) }));
-await context.route("https://pbs.twimg.com/**", (r) => r.fulfill({ contentType: "image/png", body: readFileSync(path.join(here, "..", "extension", "icons", "128.png")) }));
+const { interceptX } = await import("./intercept.mjs");
+const fakeX = await interceptX({ port: 9333, fixture: readFileSync(path.join(here, "fixture-x.html")), image: readFileSync(path.join(here, "..", "extension", "icons", "128.png")) });
 
 const library = await context.newPage();
 await library.setViewportSize({ width: 1280, height: 860 });
@@ -97,19 +97,41 @@ const after = await library.evaluate(async () => {
 });
 console.log("after moving tweet 1 to À trier:", after);
 
-// Bookmarks made elsewhere (phone): fetched from X's bookmarks page in a background tab.
-// Signed out (real x.com): the extension must say so quickly.
+// Bookmarks made elsewhere (phone): the extension opens X's bookmarks in a window of its own.
+// X redirects /i/bookmarks to /i/history when signed in, to its login page when not.
+fakeX.state.signedIn = false;
 const t0 = Date.now();
 const signedOut = await sendMsg({ type: "fetchBookmarks" });
 console.log("fetch while signed out:", JSON.stringify(signedOut.result), `after ${Math.round((Date.now() - t0) / 1000)} s`);
-// Signed in: the importer on X's bookmarks page (the copy of X) scrolls and saves what is missing.
-// The tab the extension opens itself escapes Playwright's routing, so the test opens the page.
-const bm = await context.newPage();
-const done = new Promise((resolve) => setTimeout(resolve, 12000));
-await bm.goto("https://x.com/i/bookmarks#netsunest-import");
-await done;
-const fetched = { result: { badge: await bm.locator("[data-netsunest=import]").textContent() } };
-await bm.close();
+fakeX.state.signedIn = true;
+const fetched = await sendMsg({ type: "fetchBookmarks" });
+await new Promise((r) => setTimeout(r, 3000)); // FxTwitter runs after the save
+const vid = (await library.evaluate(() => chrome.storage.local.get("tweets"))).tweets["1867000000000000003"];
+console.log("video from FxTwitter:", JSON.stringify({ video: vid?.video, fx: Boolean(vid?.fx) }));
+const withVideo = await library.evaluate(async () => {
+  await chrome.runtime.sendMessage({ type: "setSettings", settings: { media: "videos" } });
+  const { syncToDisk } = await import("../lib/sync.js");
+  const root = await navigator.storage.getDirectory();
+  const st = await chrome.storage.local.get(["folders", "tweets", "pendingDeletes", "settings"]);
+  const outcome = await syncToDisk({ ...st, pendingDeletes: st.pendingDeletes ?? [] }, root);
+  await chrome.runtime.sendMessage({ type: "applySyncOutcome", outcome });
+  const media = await root.getDirectoryHandle("media");
+  const names = []; for await (const [n] of media.entries()) names.push(n);
+  await chrome.runtime.sendMessage({ type: "setSettings", settings: { media: "images" } });
+  return { errors: outcome.errors, media: names.sort() };
+});
+console.log("disk with videos:", JSON.stringify(withVideo));
+console.log("served for the import:", fakeX.state.served.filter((u) => u.includes("/i/")).join(" , "));
+console.log("fx from the library page:", JSON.stringify(await library.evaluate(async () => { try { const { fetchFx } = await import("../lib/fx.js"); return await fetchFx("1867000000000000003"); } catch (e) { return e.message; } })));
+console.log("fxtwitter calls:", fakeX.state.served.filter((u) => u.includes("fxtwitter")).length);
+console.log("windows left open by the import:", context.pages().filter((p) => p.url().includes("x.com/i/")).length);
+const popup = await context.newPage();
+await popup.setViewportSize({ width: 340, height: 640 });
+await popup.goto(`chrome-extension://${extId}/popup/popup.html`);
+await popup.waitForTimeout(500);
+await popup.screenshot({ path: path.join(out, "popup.png"), fullPage: true });
+console.log("popup:", (await popup.locator("body").innerText()).replace(/s+/g, " ").slice(0, 300));
+await popup.close();
 console.log("fetch bookmarks:", JSON.stringify(fetched.result));
 s = await library.evaluate(() => chrome.storage.local.get(["tweets"]));
 const v = s.tweets["1867000000000000003"];
@@ -225,5 +247,6 @@ await x.keyboard.press("Tab");
 await x.screenshot({ path: path.join(out, "10-picker-light.png") });
 await x.keyboard.press("Escape");
 console.log("picker Escape returns focus to the bookmark button:", await x.evaluate(() => document.activeElement?.dataset.testid));
+fakeX.close();
 await browser.close();
 chrome.kill();

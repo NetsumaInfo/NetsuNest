@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>NetsuNest</title>
+  <link rel="stylesheet" href="../library/library.css">
+  <link rel="stylesheet" href="popup.css">
+  <script src="../shared/themes.js"></script>
+  <script src="../library/boot.js"></script>
+</head>
+<body class="popup">
+  <header class="p-head">
+    <img src="../icons/48.png" alt="" width="28" height="28">
+    <strong>NetsuNest</strong>
+    <span id="sync-pill" class="pill" role="status"></span>
+  </header>
+
+  <dl class="p-stats">
+    <div><dt data-i18n="popup.posts"></dt><dd id="n-posts">0</dd></div>
+    <div><dt data-i18n="lib.inbox"></dt><dd id="n-inbox">0</dd></div>
+    <div><dt data-i18n="popup.folders"></dt><dd id="n-folders">0</dd></div>
+  </dl>
+
+  <div class="p-actions">
+    <button id="open-library" class="btn primary" type="button" data-i18n="popup.open"></button>
+    <button id="fetch-bookmarks" class="btn" type="button" data-i18n="lib.fetch" data-i18n-title="lib.fetchHint"></button>
+    <p id="last-import" class="muted small" role="status"></p>
+  </div>
+
+  <section class="p-settings" aria-labelledby="quick-title">
+    <h2 id="quick-title" class="p-title" data-i18n="popup.quick"></h2>
+
+    <fieldset class="p-row">
+      <legend data-i18n="set.theme"></legend>
+      <div id="theme-dots" class="dots"></div>
+    </fieldset>
+
+    <fieldset class="p-row">
+      <legend data-i18n="set.language"></legend>
+      <div class="segmented">
+        <label><input type="radio" name="lang" value="auto"><span data-i18n="popup.langAuto"></span></label>
+        <label><input type="radio" name="lang" value="fr"><span lang="fr">FR</span></label>
+        <label><input type="radio" name="lang" value="en"><span lang="en">EN</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="p-row">
+      <legend data-i18n="popup.keep"></legend>
+      <div class="segmented">
+        <label><input type="radio" name="media" value="link"><span data-i18n="popup.mediaLink"></span></label>
+        <label><input type="radio" name="media" value="text"><span data-i18n="popup.mediaText"></span></label>
+        <label><input type="radio" name="media" value="images"><span data-i18n="popup.mediaImages"></span></label>
+        <label><input type="radio" name="media" value="videos"><span data-i18n="popup.mediaVideos"></span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="p-row">
+      <legend data-i18n="set.autoFetch"></legend>
+      <div class="segmented">
+        <label><input type="radio" name="autoFetch" value="off"><span data-i18n="set.autoFetchOff"></span></label>
+        <label><input type="radio" name="autoFetch" value="6h"><span data-i18n="set.autoFetch6h"></span></label>
+        <label><input type="radio" name="autoFetch" value="24h"><span data-i18n="set.autoFetch24h"></span></label>
+      </div>
+    </fieldset>
+
+    <div class="p-row switch-row">
+      <label for="auto-sort" data-i18n="set.auto"></label>
+      <button id="auto-sort" class="switch" type="button" role="switch" aria-checked="false"><span class="switch-thumb"></span></button>
+    </div>
+  </section>
+
+  <footer class="p-foot">
+    <button id="all-settings" class="link-btn" type="button" data-i18n="popup.allSettings"></button>
+  </footer>
+
+  <script src="../shared/i18n.js"></script>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

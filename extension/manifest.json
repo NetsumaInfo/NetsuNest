@@ -13,7 +13,8 @@
     "default_icon": {
       "16": "icons/16.png",
       "48": "icons/48.png"
-    }
+    },
+    "default_popup": "popup/popup.html"
   },
   "background": {
     "service_worker": "background.js",
@@ -27,7 +28,8 @@
   "host_permissions": [
     "https://x.com/*",
     "https://pbs.twimg.com/*",
-    "https://video.twimg.com/*"
+    "https://video.twimg.com/*",
+    "https://api.fxtwitter.com/*"
   ],
   "content_scripts": [
     {
