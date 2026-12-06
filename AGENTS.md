@@ -23,7 +23,9 @@ Extension Chrome (Manifest V3) pour X/Twitter : au clic sur le signet, le tweet 
 | `extension/shared/themes.js` | Thèmes de couleur (seule source des valeurs), appliqués à la bibliothèque et au menu sur X |
 | `extension/shared/picker.js` | Menu de rangement (script classique, partagé par X et la bibliothèque) |
 | `extension/library/` | Page bibliothèque et réglages |
+| `extension/library/ui.js` | Menu d'actions et toast (Annuler) de la bibliothèque |
 | `test/e2e.mjs`, `test/fixture-x.html` | Test de bout en bout sur une copie du DOM de X |
+| `test/e2e-ux.mjs` | Partie du test sur la bibliothèque (arbre, menu, glisser, Annuler) : chaque `FAIL` met le code de sortie à 1 |
 
 ## Commandes
 | Tâche | Commande |
@@ -39,6 +41,7 @@ Pas de build, pas de dépendances : charger `extension/` via `chrome://extension
 - Toute écriture de données passe par un message au service worker ; `sync.js` n'écrit jamais dans `chrome.storage`.
 - Chaque modification d'un tweet appelle `touch(tweet)` (incrémente `rev`) pour que la synchro réécrive son fichier.
 - Retirer un signet sur X ne supprime rien dans NetsuNest (décision produit).
+- Un seul niveau de sous-dossier (`folder.parentId`) : les fichiers du disque, le MCP et les changements de l'agent en dépendent. Déplacer ou renommer un dossier passe par `moveFolder` / `renameFolder`, qui marquent ses tweets (`markFoldersDirty`) pour que leurs fichiers changent de place.
 - Les content scripts ne peuvent pas importer de modules : `picker.js`, `extract.js` et `i18n.js` restent des scripts classiques.
 - Aucun texte visible en dur : ajouter la clé dans `shared/i18n.js`, en `fr` et en `en`.
 - Le serveur MCP n'écrit jamais `index.json` ni les `.md` : il ne dépose que des fichiers dans `.netsunest-agent/ops/` (nom `.tmp` puis renommé).

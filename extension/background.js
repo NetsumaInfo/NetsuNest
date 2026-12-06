@@ -8,7 +8,10 @@ import {
   ensureFolderPath,
   folderAndChildren,
   markFoldersDirty,
+  mergeFolderInto,
+  newId,
   readState,
+  siblingNamed,
   touch,
   update,
 } from "./lib/store.js";
@@ -94,7 +97,7 @@ async function applySyncOutcome(outcome) {
     state.pendingDeletes = state.pendingDeletes.slice(outcome.clearedDeletes);
   });
   const errors = [...outcome.errors, ...agentErrors];
-  const message = errors.length ? await tr("sync.errors", { count: errors.length, first: errors[0] }) : await tr("sync.ok");
+  const message = errors.length ? NestI18n.tn("sync.errors", errors.length, { first: errors[0] }, NestI18n.resolve((await chrome.storage.local.get("settings")).settings?.lang)) : await tr("sync.ok");
   await chrome.storage.local.set({ syncStatus: { ok: errors.length === 0, message, at: outcome.at } });
   // The agent's changes must reach the disk too, and a sync cut short goes on.
   if (outcome.agentOps?.length || outcome.more) scheduleSync();
@@ -170,11 +173,13 @@ const LOGIN_PATH = /^\/(login|logout|i\/flow\/|i\/jf\/onboarding)/;
 const HELLO_MS = 45 * 1000;
 const IDLE_MS = 3 * 60 * 1000; // no batch from X for this long: give up. A full fetch has no time limit.
 let importJob = null;
-function fetchBookmarks({ background = false } = {}) {
+// A quick fetch (the default) stops once it reaches posts already saved: X lists bookmarks
+// newest first, so what follows is known. A full one reads the whole list.
+function fetchBookmarks({ background = false, full = false } = {}) {
   if (importJob) return importJob.promise;
   let finish;
   const promise = new Promise((resolve) => (finish = resolve));
-  importJob = { promise, tabId: null, startedAt: Date.now(), rank: 0 };
+  importJob = { promise, tabId: null, startedAt: Date.now(), rank: 0, full };
   importJob.finish = (result, tabId) => {
     clearTimeout(importJob?.timer);
     clearTimeout(importJob?.helloTimer);
@@ -239,15 +244,15 @@ const handlers = {
     });
   },
 
-  async fetchBookmarks() {
-    return fetchBookmarks();
+  async fetchBookmarks({ full } = {}) {
+    return fetchBookmarks({ full: Boolean(full) });
   },
 
   // The importer runs only in the tab NetsuNest opened, whatever address X gives it.
   async importHello(_message, sender) {
     const mine = Boolean(importJob) && sender.tab?.id === importJob.tabId;
     if (mine) clearTimeout(importJob.helloTimer);
-    return { run: mine };
+    return { run: mine, full: mine && importJob.full };
   },
 
   async importDone({ added, seen }, sender) {
@@ -266,9 +271,23 @@ const handlers = {
     });
   },
 
-  async createFolder({ path, tweetId }) {
+  // `path` may be "Parent / Child"; with `parentId`, `name` is created inside that folder.
+  async createFolder({ path, name, parentId, tweetId }) {
     return update(async (state) => {
-      const id = ensureFolderPath(state, path);
+      let id;
+      if (parentId) {
+        const parent = state.folders[parentId];
+        if (!parent || parent.parentId) throw new Error(await tr("err.noNesting"));
+        const clean = cleanName(String(name ?? "").replace(/\//g, "-"));
+        if (!clean) throw new Error(await tr("err.folderName"));
+        id = siblingNamed(state, parentId, clean, parent.auto)?.id;
+        if (!id) {
+          id = newId("f");
+          state.folders[id] = { id, name: clean, parentId, auto: Boolean(parent.auto), createdAt: new Date().toISOString() };
+        }
+      } else {
+        id = ensureFolderPath(state, path);
+      }
       if (!id) throw new Error(await tr("err.folderName"));
       const tweet = tweetId && state.tweets[tweetId];
       if (tweet && !tweet.folderIds.includes(id)) {
@@ -283,11 +302,37 @@ const handlers = {
   async renameFolder({ folderId, name }) {
     return update(async (state) => {
       const folder = state.folders[folderId];
-      const clean = cleanName(name.replace(/\//g, "-"));
+      const clean = cleanName(String(name ?? "").replace(/\//g, "-"));
       if (!folder || !clean) throw new Error(await tr("err.badName"));
+      if (siblingNamed(state, folder.parentId, clean, folder.auto, folderId)) throw new Error(await tr("err.nameTaken", { name: clean }));
+      const previous = folder.name;
       folder.name = clean;
       markFoldersDirty(state, folderAndChildren(state, folderId));
-      return folder;
+      return { folder, previous };
+    });
+  },
+
+  // One level of sub-folders only: a folder moves to the top level or into a top-level folder,
+  // and a folder that has sub-folders stays at the top level. Same name there: the two merge.
+  async moveFolder({ folderId, parentId = null }) {
+    return update(async (state) => {
+      const folder = state.folders[folderId];
+      if (!folder || folder.auto) throw new Error(await tr("err.folderMissing"));
+      const previousParentId = folder.parentId ?? null;
+      if ((parentId ?? null) === previousParentId) return { folderId, previousParentId, merged: false };
+      if (parentId) {
+        const parent = state.folders[parentId];
+        if (!parent || parent.auto || parent.parentId || parentId === folderId) throw new Error(await tr("err.noNesting"));
+        if (folderAndChildren(state, folderId).length > 1) throw new Error(await tr("err.hasChildren", { name: folder.name }));
+      }
+      const twin = siblingNamed(state, parentId, folder.name, false, folderId);
+      if (twin) {
+        mergeFolderInto(state, folderId, twin.id);
+        return { folderId: twin.id, previousParentId, merged: true };
+      }
+      folder.parentId = parentId ?? null;
+      markFoldersDirty(state, folderAndChildren(state, folderId));
+      return { folderId, previousParentId, merged: false };
     });
   },
 
@@ -304,12 +349,33 @@ const handlers = {
     });
   },
 
-  // A suggested folder becomes one of mine.
+  // A suggested folder becomes one of mine. If I already have a folder with that name, the
+  // suggestion goes into it; a suggested sub-folder takes its parent along.
   async adoptFolder({ folderId }) {
     return update(async (state) => {
+      const folder = state.folders[folderId];
+      if (!folder?.auto) return { folderId };
+      let parentId = null;
+      if (folder.parentId) {
+        const parent = state.folders[folder.parentId];
+        parentId = siblingNamed(state, null, parent.name, false)?.id ?? null;
+        if (!parentId) {
+          parentId = newId("f");
+          state.folders[parentId] = { id: parentId, name: parent.name, parentId: null, auto: false, createdAt: new Date().toISOString() };
+        }
+      }
+      const twin = siblingNamed(state, parentId, folder.name, false);
+      if (twin) {
+        mergeFolderInto(state, folderId, twin.id);
+        pruneEmptyAutoFolders(state);
+        return { folderId: twin.id };
+      }
+      folder.parentId = parentId;
       const ids = folderAndChildren(state, folderId);
       for (const id of ids) state.folders[id].auto = false;
       markFoldersDirty(state, ids);
+      pruneEmptyAutoFolders(state);
+      return { folderId };
     });
   },
 
@@ -320,6 +386,21 @@ const handlers = {
       dropTweetFiles(state, tweet);
       delete state.tweets[tweetId];
       pruneEmptyAutoFolders(state);
+      return tweet;
+    });
+  },
+
+  // Undo of deleteTweet: the post comes back with its folders that still exist, and the next
+  // sync writes its file again.
+  async restoreTweet({ tweet }) {
+    return update(async (state) => {
+      if (!tweet?.id || state.tweets[tweet.id]) return state.tweets[tweet?.id] ?? null;
+      const paths = new Set((tweet.writtenPaths ?? []).map((p) => p.join("/")));
+      state.pendingDeletes = state.pendingDeletes.filter((p) => !paths.has(p.join("/")));
+      const restored = { ...tweet, folderIds: (tweet.folderIds ?? []).filter((id) => state.folders[id]), writtenPaths: [], syncedRev: 0 };
+      touch(restored);
+      state.tweets[tweet.id] = restored;
+      return restored;
     });
   },
 
@@ -378,7 +459,7 @@ const handlers = {
   },
 };
 
-const WRITES = new Set(["saveTweet", "saveTweets", "setTweetFolders", "createFolder", "renameFolder", "deleteFolder", "adoptFolder", "deleteTweet", "setSettings", "autoSortInbox", "importLibrary"]);
+const WRITES = new Set(["saveTweet", "saveTweets", "setTweetFolders", "createFolder", "renameFolder", "moveFolder", "deleteFolder", "adoptFolder", "deleteTweet", "restoreTweet", "setSettings", "autoSortInbox", "importLibrary"]);
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const handler = handlers[message?.type];

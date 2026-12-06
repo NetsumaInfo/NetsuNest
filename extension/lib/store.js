@@ -78,3 +78,34 @@ export function markFoldersDirty(state, folderIds) {
 export function folderAndChildren(state, folderId) {
   return [folderId, ...Object.values(state.folders).filter((f) => f.parentId === folderId).map((f) => f.id)];
 }
+
+// The folder named `name` next to which a folder would sit (same parent, same kind), if any.
+export function siblingNamed(state, parentId, name, auto, exceptId = null) {
+  const wanted = cleanName(name).toLowerCase();
+  return Object.values(state.folders).find(
+    (f) => f.id !== exceptId && (f.parentId ?? null) === (parentId ?? null) && Boolean(f.auto) === Boolean(auto) && f.name.toLowerCase() === wanted,
+  );
+}
+
+// Puts everything in folder `fromId` into folder `toId`, then removes `fromId`. Sub-folders with
+// the same name are merged too; the others move under `toId` and take its kind.
+export function mergeFolderInto(state, fromId, toId) {
+  const from = state.folders[fromId];
+  const to = state.folders[toId];
+  if (!from || !to || fromId === toId) return;
+  for (const child of Object.values(state.folders).filter((f) => f.parentId === fromId)) {
+    const twin = siblingNamed(state, toId, child.name, to.auto);
+    if (twin) mergeFolderInto(state, child.id, twin.id);
+    else {
+      child.parentId = toId;
+      child.auto = Boolean(to.auto);
+      markFoldersDirty(state, [child.id]);
+    }
+  }
+  for (const tweet of Object.values(state.tweets)) {
+    if (!tweet.folderIds.includes(fromId)) continue;
+    tweet.folderIds = [...new Set(tweet.folderIds.map((id) => (id === fromId ? toId : id)))];
+    touch(tweet);
+  }
+  delete state.folders[fromId];
+}

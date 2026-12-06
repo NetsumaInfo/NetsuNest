@@ -41,4 +41,6 @@ Extension Chrome pour X/Twitter. Quand on met un tweet en signet, on le range au
 - Police : celle du système (`system-ui`), comme X, pour que le menu ne détonne pas.
 - Rayons : 8 px (boutons, champs), 10 px (cartes), 14 px (menus, fenêtres). Ombre : une seule, sur les menus et fenêtres.
 - Contrôles : jamais ceux du navigateur. Radios, cases, interrupteur et barres de défilement dessinés avec les variables du thème ; en mode contraste élevé de Windows, radios et cases reviennent au natif.
+- Actions réversibles (ranger, retirer un tweet, déplacer ou renommer un dossier) : pas de confirmation, un toast avec « Annuler » (et Ctrl+Z). Seule la suppression d'un dossier demande confirmation. Décidé le 2026-12-06 : ranger vite sans fenêtre à chaque geste.
+- Dossiers : un arbre dans la barre de gauche, actions dans un menu ⋯ (aussi clic droit et Maj+F10), glisser un tweet sur un dossier pour l'y ranger ; le bouton « Ranger » reste l'autre chemin.
 - Mouvement : 120 à 160 ms sur couleur, opacité et position ; rien avec `prefers-reduced-motion`.

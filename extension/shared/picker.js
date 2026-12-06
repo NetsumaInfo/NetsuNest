@@ -33,10 +33,13 @@
       -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 4l8 8M12 4l-8 8' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / 14px no-repeat;
     }
     button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-    .list { overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 6px; scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
+    .head, input[type=search], .foot, .error { flex: none; }
+    .list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 6px; scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
     .group { color: var(--muted); font-size: 12px; font-weight: 600; padding: 10px 8px 4px; }
-    label.row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; transition: background-color .12s; }
-    label.row:hover { background: var(--hover); }
+    .row-wrap { position: relative; display: flex; align-items: center; border-radius: 8px; }
+    .row-wrap:hover { background: var(--hover); }
+    label.row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; transition: background-color .12s; }
+    .row-wrap:not(:has(.sub)) label.row:hover { background: var(--hover); }
     label.row:active { background: var(--press); }
     label.row.child { padding-left: 30px; }
     label.row:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -50,6 +53,22 @@
     label.row:has(input:checked) .name { font-weight: 600; }
     @media (forced-colors: active) { label.row input { appearance: auto; -webkit-appearance: auto; } }
     .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .parent { color: var(--muted); font-weight: 400; }
+    .sub {
+      all: unset; box-sizing: border-box; flex: none; width: 28px; height: 28px; margin-right: 4px; display: grid; place-items: center; cursor: pointer;
+      border-radius: 6px; color: var(--muted); opacity: 0; transition: opacity .12s, background-color .12s, color .12s;
+    }
+    .row-wrap:hover .sub, .sub:focus-visible { opacity: 1; }
+    @media (hover: none) { .sub { opacity: 1; } }
+    .sub:hover { background: var(--press); color: var(--fg); }
+    .sub svg { display: block; }
+    .sub-field { display: grid; gap: 2px; padding: 4px 8px 6px 30px; }
+    .sub-field input {
+      height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--focus); background: transparent; color: var(--fg); font: inherit;
+      outline: 2px solid color-mix(in srgb, var(--focus) 35%, transparent); outline-offset: 0;
+    }
+    .sub-field input::placeholder { color: var(--muted); }
+    .sub-hint { color: var(--muted); font-size: 12px; }
     .create {
       all: unset; box-sizing: border-box; width: 100%; display: block; cursor: pointer; padding: 8px; border-radius: 8px;
       color: var(--accent-strong); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color .12s;
@@ -101,12 +120,14 @@
   let current = null;
 
   // returnFocus: the keyboard closed it (Escape, close button), so focus goes back to the anchor.
+  // onClose hears it too: the library page re-draws the post, and focuses its new button.
   function close(returnFocus = false) {
     if (!current) return;
-    const { anchorEl } = current;
+    const { anchorEl, onClose } = current;
     current.cleanup();
     current = null;
     if (returnFocus && anchorEl?.isConnected) anchorEl.focus({ preventScroll: true });
+    onClose?.(returnFocus);
   }
 
   // Palette as custom properties on the panel, plus the check mark drawn in the colour that sits on the accent.
@@ -116,7 +137,8 @@
     panel.style.setProperty("--check", `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
   }
 
-  // options: { tweetId, anchor: DOMRect, dark: boolean, title?: string, onChange?: () => void }
+  // options: { tweetId, anchor: DOMRect, anchorEl?, dark: boolean, title?: string,
+  //            onChange?: () => void, onClose?: (byKeyboard) => void }
   async function open(options) {
     close();
     const { settings } = await chrome.storage.local.get("settings");
@@ -143,7 +165,13 @@
       el("div", { class: "foot", textContent: t("picker.foot") }),
     );
 
-    place(panel, options.anchor);
+    // The anchor may be re-drawn while the picker is open (library page): keep its last place.
+    let lastAnchor = options.anchor;
+    const anchorRect = () => {
+      if (options.anchorEl?.isConnected) lastAnchor = options.anchorEl.getBoundingClientRect();
+      return lastAnchor;
+    };
+    place(panel, anchorRect());
 
     let state = await chrome.storage.local.get(["folders", "tweets"]);
 
@@ -175,33 +203,89 @@
       return run(() => send({ type: "setTweetFolders", tweetId: options.tweetId, folderIds: ids }));
     }
 
+    // A sub-folder being named under its parent, in the list: { parentId }.
+    let naming = null;
+
     function render() {
       const folders = state.folders ?? {};
       const query = search.value.trim().toLowerCase();
       const selected = new Set(selectedIds());
       const matches = (f) => !query || fullName(folders, f).toLowerCase().includes(query);
       const rows = sortedFolders(folders).filter(({ folder }) => matches(folder));
+      const keep = list.scrollTop;
       list.replaceChildren();
 
       const mine = rows.filter(({ folder }) => !folder.auto);
       const auto = rows.filter(({ folder }) => folder.auto);
-      const row = ({ folder, depth }) =>
-        el("label", { class: `row${depth ? " child" : ""}` }, [
-          el("input", { type: "checkbox", checked: selected.has(folder.id), onchange: (e) => toggle(folder, e.target.checked) }),
-          el("span", { class: "name", textContent: folder.name, title: fullName(folders, folder) }),
+      // While searching, a sub-folder shows its parent in front of its name: "Dev / Outils".
+      const row = ({ folder, depth }) => {
+        const parent = folder.parentId && folders[folder.parentId];
+        const name = el("span", { class: "name", title: fullName(folders, folder) }, query && parent ? [el("span", { class: "parent", textContent: parent.name + " / " }), folder.name] : [folder.name]);
+        const wrap = el("div", { class: "row-wrap" }, [
+          el("label", { class: `row${depth && !query ? " child" : ""}` }, [
+            el("input", { type: "checkbox", checked: selected.has(folder.id), onchange: (e) => toggle(folder, e.target.checked) }),
+            name,
+          ]),
         ]);
-
-      if (mine.length) list.append(...mine.map(row));
+        if (!folder.parentId && !folder.auto) {
+          const label = t("picker.newSub", { name: folder.name });
+          const plus = el("button", { class: "sub", type: "button", "aria-label": label, title: label, onclick: () => startNaming(folder.id) });
+          plus.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+          wrap.append(plus);
+        }
+        return wrap;
+      };
+      for (const entry of mine) {
+        list.append(row(entry));
+        // The name field goes after the parent's last sub-folder.
+        const next = mine[mine.indexOf(entry) + 1];
+        const lastOfParent = naming && (entry.folder.id === naming.parentId || entry.folder.parentId === naming.parentId) && next?.folder.parentId !== naming.parentId;
+        if (lastOfParent) list.append(namingField());
+      }
       if (auto.length) list.append(el("div", { class: "group", textContent: t("picker.suggestions") }), ...auto.map(row));
       if (!rows.length && !query) list.append(el("div", { class: "empty", textContent: t("picker.empty") }));
 
+      const typed = search.value.trim();
       const exact = rows.some(({ folder }) => fullName(folders, folder).toLowerCase() === query.replace(/\s*\/\s*/g, " / "));
       if (query && !exact) {
-        const label = t("picker.create", { name: search.value.trim() });
+        const [parentName, childName] = typed.split("/").map((part) => part.trim());
+        const label = childName ? t("picker.createSub", { name: childName, parent: parentName }) : t("picker.create", { name: typed });
         list.append(el("button", { class: "create", type: "button", textContent: label, title: label, onclick: createFromSearch }));
       }
+      list.scrollTop = keep;
       // The list changed height: keep the whole panel on screen.
-      place(panel, options.anchorEl?.getBoundingClientRect() ?? options.anchor);
+      place(panel, anchorRect());
+    }
+
+    function namingField() {
+      const parent = state.folders?.[naming.parentId];
+      const input = el("input", { type: "text", maxLength: 80, placeholder: t("picker.subName"), "aria-label": t("picker.newSub", { name: parent?.name ?? "" }), "aria-describedby": "nest-sub-hint" });
+      const done = (save) => {
+        const name = input.value.trim();
+        const parentId = naming?.parentId;
+        naming = null;
+        if (save && name && parentId) return run(() => send({ type: "createFolder", parentId, name, tweetId: options.tweetId }));
+        render();
+        search.focus({ preventScroll: true });
+      };
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          done(true);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          done(false);
+        }
+      });
+      setTimeout(() => input.focus({ preventScroll: true }), 0);
+      return el("div", { class: "sub-field" }, [input, el("span", { class: "sub-hint", id: "nest-sub-hint", textContent: t("picker.subHint") })]);
+    }
+
+    function startNaming(parentId) {
+      naming = { parentId };
+      render();
+      list.querySelector(".sub-field")?.scrollIntoView({ block: "nearest" });
     }
 
     function createFromSearch() {
@@ -212,6 +296,15 @@
     }
 
     search.addEventListener("input", render);
+    // Up and Down move between the folders, from the search field and back to it.
+    panel.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const stops = [search, ...list.querySelectorAll("label.row input, .create")];
+      const at = stops.indexOf(shadow.activeElement);
+      if (at < 0) return;
+      e.preventDefault();
+      stops[Math.min(Math.max(at + (e.key === "ArrowDown" ? 1 : -1), 0), stops.length - 1)].focus();
+    });
     search.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
@@ -222,17 +315,20 @@
       }
     });
 
-    const onKey = (e) => e.key === "Escape" && close(true);
-    const onPointer = (e) => !e.composedPath().includes(host) && close();
-    const onScroll = () => place(panel, options.anchorEl?.getBoundingClientRect() ?? options.anchor);
+    const onKey = (e) => e.key === "Escape" && !e.composedPath().some((n) => n.classList?.contains("sub-field")) && close(true);
+    const onPointer = (e) => current?.host === host && !e.composedPath().includes(host) && close();
+    const onScroll = () => place(panel, anchorRect());
     document.addEventListener("keydown", onKey, true);
-    setTimeout(() => document.addEventListener("pointerdown", onPointer, true), 0);
+    // Added after the click that opened the picker; never once it is closed.
+    const armTimer = setTimeout(() => document.addEventListener("pointerdown", onPointer, true), 0);
     window.addEventListener("scroll", onScroll, { passive: true });
 
     current = {
       host,
       anchorEl: options.anchorEl,
+      onClose: options.onClose,
       cleanup() {
+        clearTimeout(armTimer);
         document.removeEventListener("keydown", onKey, true);
         document.removeEventListener("pointerdown", onPointer, true);
         window.removeEventListener("scroll", onScroll);

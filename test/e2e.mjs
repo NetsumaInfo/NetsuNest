@@ -211,17 +211,20 @@ await library.locator("#settings-title").focus();
 await library.keyboard.press("Escape");
 console.log("settings closed on Escape, focus back on:", await focused());
 await library.screenshot({ path: path.join(out, "6-library-dark.png") });
-const removeButton = library.locator(".card .btn.danger").first();
-await removeButton.click();
-await library.waitForTimeout(250);
+// Deleting a folder asks first (Delete on a folder of the tree); removing a post does not (Undo).
+const askDelete = async () => {
+  await library.locator("#my-folders [role=treeitem][tabindex='0']").focus();
+  await library.keyboard.press("Delete");
+  await library.waitForTimeout(250);
+};
+await askDelete();
 console.log("confirm focus on open:", await focused());
 await library.screenshot({ path: path.join(out, "7-confirm-dark.png") });
 await library.keyboard.press("Escape");
-console.log("confirm cancelled on Escape, posts kept:", Object.keys((await library.evaluate(() => chrome.storage.local.get("tweets"))).tweets).length, "focus back on:", await focused());
+console.log("confirm cancelled on Escape, folders kept:", Object.keys((await library.evaluate(() => chrome.storage.local.get("folders"))).folders).length, "focus back on:", await focused());
 await sendMsg({ type: "setSettings", settings: { theme: "cream" } });
 await library.waitForTimeout(300);
-await removeButton.click();
-await library.waitForTimeout(250);
+await askDelete();
 await library.screenshot({ path: path.join(out, "8-confirm-light.png") });
 await library.keyboard.press("Escape");
 await library.locator("#search").fill("zzz");
@@ -328,6 +331,15 @@ await x.keyboard.press("Tab");
 await x.screenshot({ path: path.join(out, "10-picker-light.png") });
 await x.keyboard.press("Escape");
 console.log("picker Escape returns focus to the bookmark button:", await x.evaluate(() => document.activeElement?.dataset.testid));
+// The library's folder tree, actions menu, drag to file and Undo: checks that fail set the exit code.
+try {
+  const { run } = await import("./e2e-ux.mjs");
+  const failed = await run({ library, context, extId, sendMsg, out });
+  if (failed.length) process.exitCode = 1;
+} catch (error) {
+  console.log("FAIL library UX checks stopped:", error);
+  process.exitCode = 1;
+}
 fakeX.close();
 await browser.close();
 chrome.kill();

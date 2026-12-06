@@ -10,24 +10,38 @@
   <script src="boot.js"></script>
 </head>
 <body>
+  <a class="skip" href="#view-title" data-i18n="lib.skip"></a>
   <header class="top">
+    <button id="side-toggle" class="btn ghost side-toggle" type="button" aria-controls="side" aria-expanded="false"><span class="icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span><span data-i18n="lib.foldersButton"></span></button>
     <div class="brand"><img src="../icons/48.png" alt="" width="24" height="24"> NetsuNest</div>
-    <input id="search" type="search" data-i18n-placeholder="lib.search" data-i18n-label="lib.search">
+    <input id="search" type="search" aria-keyshortcuts="/" data-i18n-placeholder="lib.search" data-i18n-label="lib.search">
     <span class="pill-wrap" aria-live="polite"><button id="sync-pill" class="pill" type="button"></button></span>
     <button id="fetch-bookmarks" class="btn" type="button" data-i18n="lib.fetch" data-i18n-title="lib.fetchHint"></button>
     <button id="open-settings" class="btn" type="button" data-i18n="lib.settings"></button>
   </header>
 
   <div class="layout">
-    <nav class="side" data-i18n-label="lib.myFolders">
+    <div id="side-backdrop" class="side-backdrop" hidden></div>
+    <nav id="side" class="side" data-i18n-label="lib.foldersButton">
       <ul id="views" class="folders"></ul>
-      <div class="side-head">
-        <span data-i18n="lib.myFolders"></span>
-        <button id="new-folder" class="icon-btn" type="button" data-i18n-label="lib.newFolder" data-i18n-title="lib.newFolder"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
-      </div>
-      <ul id="my-folders" class="folders"></ul>
-      <div id="auto-head" class="side-head" hidden><span data-i18n="lib.suggestions"></span></div>
-      <ul id="auto-folders" class="folders"></ul>
+      <section class="side-section">
+        <div class="side-head">
+          <button id="mine-toggle" class="section-toggle" type="button" aria-expanded="true" aria-controls="my-folders"><span class="icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-i18n="lib.myFolders"></span></button>
+          <button id="new-folder" class="icon-btn" type="button" data-i18n-label="lib.newFolder" data-i18n-title="lib.newFolder"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+        </div>
+        <ul id="my-folders" class="folders tree" role="tree" data-i18n-label="lib.myFolders"></ul>
+        <div id="mine-empty" class="side-empty" hidden>
+          <p data-i18n="lib.noFolder"></p>
+          <button id="create-first" class="btn" type="button" data-i18n="lib.createFirst"></button>
+        </div>
+      </section>
+      <section id="auto-section" class="side-section" hidden>
+        <div class="side-head">
+          <button id="auto-toggle" class="section-toggle" type="button" aria-expanded="true" aria-controls="auto-folders"><span class="icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-i18n="lib.suggestions"></span></button>
+        </div>
+        <ul id="auto-folders" class="folders tree" role="tree" data-i18n-label="lib.suggestions"></ul>
+      </section>
+      <p class="drop-hint" data-i18n="lib.dropHint"></p>
     </nav>
 
     <main>
@@ -35,7 +49,10 @@
         <h1 id="view-title" tabindex="-1"></h1>
         <div id="folder-actions" class="row-actions"></div>
       </div>
-      <p id="banner" class="banner" role="status" hidden></p>
+      <div id="banner" class="banner" hidden>
+        <p id="banner-text" role="status"></p>
+        <button id="banner-close" class="icon-btn" type="button" data-i18n-label="lib.closeBanner" data-i18n-title="lib.closeBanner"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+      </div>
       <div class="list-bar">
         <p id="list-count" class="list-count"></p>
         <div class="sort">
@@ -76,6 +93,16 @@
               <label><input type="radio" name="autoFetch" value="24h" data-every="set.autoFetch24h"><span data-i18n="set.autoFetch24h"></span></label>
             </div>
             <p id="last-fetch" class="setting-status" role="status"></p>
+          </div>
+
+          <div class="setting">
+            <div class="setting-row">
+              <div class="setting-text">
+                <p id="fetch-all-label" class="setting-label" data-i18n="set.fetchAllLabel"></p>
+                <p id="fetch-all-note" class="setting-desc" data-i18n="set.fetchAllNote"></p>
+              </div>
+              <button id="fetch-all" class="btn" type="button" aria-describedby="fetch-all-note" data-i18n="set.fetchAll"></button>
+            </div>
           </div>
 
           <div class="setting">
@@ -175,6 +202,9 @@
       </footer>
     </form>
   </dialog>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+  <div id="drag-ghost" class="drag-ghost" aria-hidden="true"></div>
 
   <script src="../shared/i18n.js"></script>
   <script src="../shared/picker.js"></script>
