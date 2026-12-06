@@ -83,8 +83,8 @@ async function applySyncOutcome(outcome) {
   const errors = [...outcome.errors, ...agentErrors];
   const message = errors.length ? await tr("sync.errors", { count: errors.length, first: errors[0] }) : await tr("sync.ok");
   await chrome.storage.local.set({ syncStatus: { ok: errors.length === 0, message, at: outcome.at } });
-  // The agent's changes must reach the disk too.
-  if (outcome.agentOps?.length) scheduleSync();
+  // The agent's changes must reach the disk too, and a sync cut short goes on.
+  if (outcome.agentOps?.length || outcome.more) scheduleSync();
 }
 
 function autoSort(state, tweet) {

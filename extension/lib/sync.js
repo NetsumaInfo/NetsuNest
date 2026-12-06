@@ -105,6 +105,17 @@ async function removeEmptyParents(root, dirSegments) {
 
 const key = (segments) => segments.join("/");
 
+// A file a stopped sync already wrote (Chrome may end the service worker mid-run).
+async function onDisk(root, segments) {
+  try {
+    const dir = await dirAt(root, segments.slice(0, -1), false);
+    const file = await (await dir.getFileHandle(segments.at(-1))).getFile();
+    return file.size > 0;
+  } catch {
+    return false;
+  }
+}
+
 async function downloadMedia(root, tweet, level) {
   if (level !== "images" && level !== "videos") return tweet.mediaFiles ?? [];
   const poster = tweet.video?.poster;
@@ -119,6 +130,10 @@ async function downloadMedia(root, tweet, level) {
   const files = [...(tweet.mediaFiles ?? [])];
   for (const [url, name] of urls) {
     if (files.includes(name)) continue;
+    if (await onDisk(root, [MEDIA_DIR, name])) {
+      files.push(name);
+      continue;
+    }
     const response = await fetch(url);
     if (!response.ok) throw new Error(`${response.status} ${url}`);
     await writeFile(root, [MEDIA_DIR, name], await response.blob());
@@ -126,6 +141,10 @@ async function downloadMedia(root, tweet, level) {
   }
   return files;
 }
+
+// Chrome ends a service worker whose work runs for minutes: one sync does at most this much,
+// keeps what it did, and asks for the next one.
+const RUN_BUDGET_MS = 40_000;
 
 // `root` is optional: tests pass a directory handle directly.
 export async function syncToDisk(state, root) {
@@ -140,7 +159,13 @@ export async function syncToDisk(state, root) {
     const agentOps = await takeAgentOps(root);
     for (const segments of state.pendingDeletes) await removeFile(root, segments);
 
+    const started = Date.now();
+    let more = false;
     for (const tweet of Object.values(state.tweets)) {
+      if (Date.now() - started > RUN_BUDGET_MS) {
+        more = true;
+        break;
+      }
       try {
         const mediaFiles = await downloadMedia(root, tweet, state.settings.media);
         const withMedia = { ...tweet, mediaFiles };
@@ -170,6 +195,6 @@ export async function syncToDisk(state, root) {
       settings: state.settings,
     };
     await writeFile(root, ["index.json"], JSON.stringify(index, null, 2));
-    return { results, agentOps, clearedDeletes: state.pendingDeletes.length, errors, at: new Date().toISOString() };
+    return { results, more, agentOps, clearedDeletes: state.pendingDeletes.length, errors, at: new Date().toISOString() };
   });
 }
