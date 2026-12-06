@@ -27,8 +27,8 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "netsunest-fetch") fetchBookmarks({ background: true });
 });
 
-// Automatic fetch of every X bookmark: off, every 6 hours, or every 24 hours.
-const FETCH_EVERY = { "6h": 6 * 60, "24h": 24 * 60 };
+// Automatic fetch of every X bookmark: off, or every 30 min to 24 h.
+const FETCH_EVERY = { "30m": 30, "1h": 60, "3h": 3 * 60, "6h": 6 * 60, "12h": 12 * 60, "24h": 24 * 60 };
 async function scheduleFetch() {
   const { settings } = await chrome.storage.local.get("settings");
   const minutes = FETCH_EVERY[settings?.autoFetch];
@@ -140,7 +140,7 @@ chrome.storage.local.get("tweets").then(({ tweets }) => enrichLater(Object.value
 function addTweet(state, tweet) {
   const existing = state.tweets[tweet.id];
   if (existing) return { tweet: existing, created: false };
-  const saved = { ...tweet, folderIds: [], savedAt: new Date().toISOString(), rev: 1, syncedRev: 0, writtenPaths: [] };
+  const saved = { ...tweet, folderIds: [], savedAt: tweet.savedAt ?? new Date().toISOString(), rev: 1, syncedRev: 0, writtenPaths: [] };
   autoSort(state, saved);
   state.tweets[saved.id] = saved;
   return { tweet: saved, created: true };
@@ -159,7 +159,7 @@ function fetchBookmarks({ background = false } = {}) {
   if (importJob) return importJob.promise;
   let finish;
   const promise = new Promise((resolve) => (finish = resolve));
-  importJob = { promise, tabId: null };
+  importJob = { promise, tabId: null, startedAt: Date.now(), rank: 0 };
   importJob.finish = (result, tabId) => {
     clearTimeout(importJob?.timer);
     clearTimeout(importJob?.helloTimer);
@@ -212,7 +212,13 @@ const handlers = {
     return update(async (state) => {
       let added = 0;
       const fresh = [];
-      for (const tweet of tweets) if (addTweet(state, { ...tweet, source: "x-bookmarks" }).created) { added++; fresh.push(tweet.id); }
+      // X lists bookmarks newest first: the first read gets the latest time, so "most recent
+      // first" in the library follows the order of X's bookmarks.
+      const job = importJob && sender.tab?.id === importJob.tabId ? importJob : null;
+      for (const tweet of tweets) {
+        const savedAt = job ? new Date(job.startedAt - job.rank++ * 1000).toISOString() : undefined;
+        if (addTweet(state, { ...tweet, source: "x-bookmarks", ...(savedAt ? { savedAt } : {}) }).created) { added++; fresh.push(tweet.id); }
+      }
       enrichLater(fresh);
       return { added, known: tweets.length - added };
     });

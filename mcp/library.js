@@ -59,6 +59,7 @@ function createLibrary(root) {
       path: folderPath(index.folders, id),
       mine: !index.folders[id].auto,
     }));
+    for (const op of pendingOps()) if (op.op === 'folders') for (const p of op.paths) if (!known.some((k) => k.path.toLowerCase() === p.toLowerCase())) known.push({ path: p, mine: true, pending: true });
     for (const p of counts.keys()) if (!known.some((k) => k.path === p)) known.push({ path: p, mine: false, pending: true });
     return { folders: known.map((f) => ({ ...f, posts: counts.get(f.path) ?? 0 })).sort((a, b) => a.path.localeCompare(b.path)) };
   }
@@ -144,12 +145,23 @@ function createLibrary(root) {
     return { posts, __images: images };
   }
 
+  // Folders of the user's own (not suggestions). Queued like the filing, applied first.
+  function createFolders({ paths }) {
+    const clean = paths.map((p) => String(p).split('/').map((s) => s.trim()).filter(Boolean).slice(0, 2).join(' / ')).filter(Boolean);
+    if (!clean.length) throw new Error('No folder name given.');
+    fs.mkdirSync(opsDir, { recursive: true });
+    const name = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    fs.writeFileSync(path.join(opsDir, `${name}.tmp`), JSON.stringify({ op: 'folders', paths: clean, at: new Date().toISOString() }));
+    fs.renameSync(path.join(opsDir, `${name}.tmp`), path.join(opsDir, `${name}.json`));
+    return { queued: clean };
+  }
+
   function status() {
     const { index, tweets, pending } = view();
     return { lastSync: index.exportedAt, posts: tweets.length, unsorted: tweets.filter((t) => t.folders.length === 0).length, pendingChanges: pending };
   }
 
-  return { listFolders, listPosts, getPost, getMedia, fileItems, status };
+  return { listFolders, listPosts, getPost, getMedia, fileItems, createFolders, status };
 }
 
 module.exports = { createLibrary, OPS_DIR };

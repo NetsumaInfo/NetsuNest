@@ -104,3 +104,19 @@ test('an agent sees the pictures and the video thumbnail of a post', async () =>
   assert.strictEqual(kinds.filter((k) => k === 'image').length, 2);
   c.close();
 });
+
+test('an agent creates folders of the user and files into them', async () => {
+  const dir = sample();
+  const c = client(dir);
+  await c.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+  const out = await code(c, `
+    await nr.create_folders({ paths: ['Blender', 'Jeux vidéo / Inspiration'] });
+    await nr.file_posts({ items: [{ tweetId: '2', folders: ['Jeux vidéo / Inspiration'] }] });
+    return (await nr.list_folders({})).folders.filter((f) => f.pending);
+  `);
+  console.log(out);
+  assert.match(out, /Blender[^}]*"mine":s*true/);
+  const ops = fs.readdirSync(path.join(dir, '.netsunest-agent', 'ops')).sort().map((n) => JSON.parse(fs.readFileSync(path.join(dir, '.netsunest-agent', 'ops', n), 'utf8')).op);
+  assert.deepStrictEqual(ops, ['folders', 'file']);
+  c.close();
+});

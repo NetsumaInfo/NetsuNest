@@ -24,6 +24,11 @@ function folderIdFor(state, path) {
 }
 
 export function applyAgentOp(state, op) {
+  // Folders the user asked the agent to make are the user's own, not suggestions.
+  if (op?.op === "folders") {
+    for (const path of op.paths ?? []) ensureFolderPath(state, path);
+    return null;
+  }
   if (op?.op !== "file") return `unknown op: ${op?.op}`;
   const tweet = state.tweets[op.tweetId];
   if (!tweet) return `unknown tweet: ${op.tweetId}`;

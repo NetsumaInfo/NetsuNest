@@ -56,6 +56,11 @@ const TOOLS = {
     readOnly: true,
     run: (args) => library.getMedia(args),
   },
+  create_folders: {
+    description: 'Creates folders of the user\'s own (not suggestions), as paths "Parent / Child" (one level of sub-folder). Only when the user asked for them. Filing into them in the same script works.',
+    inputSchema: obj({ paths: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 100 } }, ['paths']),
+    run: (args) => library.createFolders(args),
+  },
   file_posts: {
     description: 'Files several posts at once, all or none. Each item: tweetId, folders (paths, one level of sub-folder at most), mode "replace" (default) or "add". An existing folder of the user is used as is; a new path becomes a suggestion the user can keep.',
     inputSchema: obj({
