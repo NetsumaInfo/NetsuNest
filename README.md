@@ -13,8 +13,8 @@ X's bookmarks are one long list you cannot search well or take with you. NetsuNe
 
 ## Install
 
-1. Download the zip from the [latest release](https://github.com/NetsumaInfo/NetsuNest/releases/latest) and unzip it, or clone this repository.
-2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose the `extension` folder.
+1. Download `NetsuNest-<version>.zip` from the [latest release](https://github.com/NetsumaInfo/NetsuNest/releases/latest) and unzip it, or clone this repository.
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose the unzipped `NetsuNest-<version>` folder (or `extension` in a clone).
 3. Open a post on x.com and press its bookmark button.
 
 No build step and no dependencies for the extension itself.
