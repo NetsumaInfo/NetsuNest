@@ -147,7 +147,7 @@ async function downloadMedia(root, tweet, level) {
 const RUN_BUDGET_MS = 40_000;
 
 // `root` is optional: tests pass a directory handle directly.
-export async function syncToDisk(state, root) {
+export async function syncToDisk(state, root, { onProgress } = {}) {
   root ??= await loadRootHandle();
   if (!root) return { skipped: "sync.noFolder" };
   if ((await root.queryPermission({ mode: "readwrite" })) !== "granted") {
@@ -161,7 +161,10 @@ export async function syncToDisk(state, root) {
 
     const started = Date.now();
     let more = false;
-    for (const tweet of Object.values(state.tweets)) {
+    const all = Object.values(state.tweets);
+    let done = 0;
+    for (const tweet of all) {
+      onProgress?.(done++, all.length);
       if (Date.now() - started > RUN_BUDGET_MS) {
         more = true;
         break;

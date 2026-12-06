@@ -93,6 +93,7 @@
       "pill.none": "Pas de dossier sur le disque",
       "pill.permission": "Accès au dossier à autoriser",
       "pill.error": "Synchro en erreur",
+      "pill.syncing": "Copie en cours… {done}/{total}",
       "pill.ok": "Copié dans « {name} »",
       "pill.fixHint": "Ouvrir les réglages du dossier sur le disque",
       "pill.openHint": "Voir les réglages du dossier sur le disque",
@@ -271,6 +272,7 @@
       "pill.none": "No folder on disk",
       "pill.permission": "Folder access to allow",
       "pill.error": "Sync failed",
+      "pill.syncing": "Copying… {done}/{total}",
       "pill.ok": "Copied to “{name}”",
       "pill.fixHint": "Open the folder on disk settings",
       "pill.openHint": "See the folder on disk settings",
@@ -386,5 +388,12 @@
     if (root.documentElement) root.documentElement.lang = lang;
   }
 
-  globalThis.NestI18n = { t, setLanguage, resolve, translatePage, get lang() { return lang; }, TEXTS };
+  // The pill text while a sync is running, or null. A progress older than 90 s is from a
+  // sync Chrome stopped: it is not shown.
+  function syncBusy(progress) {
+    if (!progress?.at || Date.now() - Date.parse(progress.at) > 90_000) return null;
+    return t("pill.syncing", { done: progress.done, total: progress.total });
+  }
+
+  globalThis.NestI18n = { t, setLanguage, resolve, translatePage, syncBusy, get lang() { return lang; }, TEXTS };
 })();

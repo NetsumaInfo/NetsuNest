@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const send = (message) => NestPicker.send(message);
 const { t } = NestI18n;
 
-let state = { folders: {}, tweets: {}, settings: {}, syncStatus: null };
+let state = { folders: {}, tweets: {}, settings: {}, syncStatus: null, syncProgress: null };
 let view = { kind: "all" }; // all | inbox | folder
 
 function el(tag, props = {}, children = []) {
@@ -20,7 +20,7 @@ function el(tag, props = {}, children = []) {
 }
 
 async function load() {
-  state = await chrome.storage.local.get(["folders", "tweets", "settings", "syncStatus", "lastImport"]);
+  state = await chrome.storage.local.get(["folders", "tweets", "settings", "syncStatus", "syncProgress", "lastImport"]);
   state.folders ??= {};
   state.tweets ??= {};
   state.settings = { media: "images", autoSort: false, lang: "auto", theme: NestThemes.DEFAULT, sort: "recent", autoFetch: "off", ...(state.settings ?? {}) };
@@ -570,8 +570,9 @@ async function renderDisk() {
         ? t("disk.needsPermission", { name: status.name })
         : `${t("disk.ready", { name: status.name })}${sync ? ` ${t("disk.last", { date: new Date(sync.at).toLocaleString(NestI18n.lang), message: sync.message })}` : ""}`;
   const pill = $("sync-pill");
-  pill.className = `pill ${status.state === "ready" && sync?.ok !== false ? "ok" : "warn"}`;
-  pill.textContent = status.state === "none" ? t("pill.none") : status.state === "needs-permission" ? t("pill.permission") : sync?.ok === false ? t("pill.error") : t("pill.ok", { name: status.name });
+  const busy = status.state === "ready" ? NestI18n.syncBusy(state.syncProgress) : null;
+  pill.className = `pill ${busy ? "busy" : status.state === "ready" && sync?.ok !== false ? "ok" : "warn"}`;
+  pill.textContent = busy ?? (status.state === "none" ? t("pill.none") : status.state === "needs-permission" ? t("pill.permission") : sync?.ok === false ? t("pill.error") : t("pill.ok", { name: status.name }));
   // The pill leads to the fix: Chrome's permission prompt, or the folder settings.
   pill.dataset.state = status.state;
   const hint = status.state === "needs-permission" ? t("pill.grantHint") : status.state === "ready" && sync?.ok !== false ? t("pill.openHint") : t("pill.fixHint");

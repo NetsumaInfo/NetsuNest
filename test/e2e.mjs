@@ -254,6 +254,30 @@ console.log("rendered:", JSON.stringify(await library.evaluate(() => ({
   avatars: document.querySelectorAll(".post > .avatar-link img, .post > .avatar img").length,
 }))));
 await library.screenshot({ path: path.join(out, "12-library-posts.png"), fullPage: true });
+
+// A long sync shows its progress in the pill; a stale one (Chrome stopped the worker) does not.
+const progressCalls = await library.evaluate(async () => {
+  const { syncToDisk, saveRootHandle } = await import("../lib/sync.js");
+  const root = await navigator.storage.getDirectory();
+  await saveRootHandle(root);
+  const st = await chrome.storage.local.get(["folders", "tweets", "settings"]);
+  const calls = [];
+  await syncToDisk({ folders: st.folders, tweets: st.tweets, pendingDeletes: [], settings: { media: "images", ...st.settings } }, root, { onProgress: (d, t) => calls.push(`${d}/${t}`) });
+  await chrome.storage.local.set({ syncProgress: { done: 12, total: 76, at: new Date().toISOString() } });
+  return calls;
+});
+console.log("sync progress calls:", progressCalls.join(" "));
+await library.waitForFunction(() => document.querySelector("#sync-pill").classList.contains("busy"));
+console.log("pill while syncing:", await library.locator("#sync-pill").textContent());
+await library.screenshot({ path: path.join(out, "16-pill-syncing.png"), clip: { x: 0, y: 0, width: 1280, height: 70 } });
+await library.evaluate(() => chrome.storage.local.set({ syncProgress: { done: 12, total: 76, at: new Date(Date.now() - 120_000).toISOString() } }));
+await library.waitForFunction(() => !document.querySelector("#sync-pill").classList.contains("busy"));
+console.log("pill with stale progress:", await library.locator("#sync-pill").textContent());
+await library.evaluate(async () => {
+  const { forgetRootHandle } = await import("../lib/sync.js");
+  await forgetRootHandle();
+  await chrome.storage.local.remove("syncProgress");
+});
 for (const sort of ["oldest", "recent", "posted"]) {
   await library.locator(`input[name=sort][value=${sort}]`).locator("..").click();
   await library.waitForTimeout(300);

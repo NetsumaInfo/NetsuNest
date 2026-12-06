@@ -46,7 +46,7 @@ function renderThemes(current) {
 }
 
 async function render() {
-  const data = await chrome.storage.local.get(["tweets", "folders", "settings", "syncStatus", "lastImport"]);
+  const data = await chrome.storage.local.get(["tweets", "folders", "settings", "syncStatus", "syncProgress", "lastImport"]);
   const settings = { media: "images", autoSort: false, lang: "auto", theme: NestThemes.DEFAULT, ...(data.settings ?? {}) };
   NestI18n.setLanguage(settings.lang);
   NestI18n.translatePage();
@@ -69,8 +69,9 @@ async function render() {
   const disk = await rootStatus();
   const pill = $("sync-pill");
   const ok = disk.state === "ready" && sync?.ok !== false;
-  pill.className = `pill ${ok ? "ok" : "warn"}`;
-  pill.textContent = disk.state === "none" ? t("popup.noDisk") : disk.state === "needs-permission" ? t("pill.permission") : ok ? t("popup.synced") : t("pill.error");
+  const busy = disk.state === "ready" ? NestI18n.syncBusy(data.syncProgress) : null;
+  pill.className = `pill ${busy ? "busy" : ok ? "ok" : "warn"}`;
+  pill.textContent = busy ?? (disk.state === "none" ? t("popup.noDisk") : disk.state === "needs-permission" ? t("pill.permission") : ok ? t("popup.synced") : t("pill.error"));
   // The pill leads to the fix: the folder settings in the library.
   const hint = disk.state === "ready" && ok ? t("pill.openHint") : t("pill.fixHint");
   pill.title = sync?.message && !ok ? `${hint} — ${sync.message}` : hint;

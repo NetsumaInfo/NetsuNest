@@ -47,14 +47,27 @@ function scheduleSync() {
   syncTimer = setTimeout(runSync, 800);
 }
 
+// A sync that takes more than a moment (media to download) shows its progress in the pill.
+function progressReporter() {
+  let last = Date.now();
+  return (done, total) => {
+    if (Date.now() - last < 1500) return;
+    last = Date.now();
+    chrome.storage.local.set({ syncProgress: { done, total, at: new Date().toISOString() } });
+  };
+}
+
 async function runSync() {
+  let outcome;
   try {
-    const outcome = await syncToDisk(await readState());
+    outcome = await syncToDisk(await readState(), undefined, { onProgress: progressReporter() });
     await applySyncOutcome(outcome);
     return outcome;
   } catch (error) {
     await chrome.storage.local.set({ syncStatus: { ok: false, message: error.message, at: new Date().toISOString() } });
     return { errors: [error.message] };
+  } finally {
+    if (!outcome?.more) await chrome.storage.local.remove("syncProgress");
   }
 }
 
