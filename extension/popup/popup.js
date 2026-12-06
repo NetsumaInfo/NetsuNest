@@ -71,9 +71,10 @@ async function render() {
   const ok = disk.state === "ready" && sync?.ok !== false;
   const busy = disk.state === "ready" ? NestI18n.syncBusy(data.syncProgress) : null;
   pill.className = `pill ${busy ? "busy" : ok ? "ok" : "warn"}`;
-  pill.textContent = busy ?? (disk.state === "none" ? t("popup.noDisk") : disk.state === "needs-permission" ? t("pill.permission") : ok ? t("popup.synced") : t("pill.error"));
+  pill.textContent = busy ?? (disk.state === "none" ? t("popup.noDisk") : disk.state === "needs-permission" ? t("pill.permission") : ok ? t("pill.ok") : t("pill.error"));
   // The pill leads to the fix: the folder settings in the library.
-  const hint = disk.state === "ready" && ok ? t("pill.openHint") : t("pill.fixHint");
+  const action = disk.state === "ready" && ok ? t("pill.openHint") : t("pill.fixHint");
+  const hint = disk.name ? `${t("disk.ready", { name: disk.name })} ${action}` : action;
   pill.title = sync?.message && !ok ? `${hint} — ${sync.message}` : hint;
   pill.setAttribute("aria-label", `${pill.textContent}. ${hint}`);
   $("last-import").textContent = importText(data.lastImport);

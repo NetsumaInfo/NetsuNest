@@ -385,6 +385,49 @@ export async function run({ library, sendMsg, out }) {
   await wait(200);
   await library.evaluate(() => document.querySelector("#settings").open && document.querySelector("#settings").close());
 
+  // ---------- video player, search count, labels shared with the popup ----------
+  await library.locator("[data-focus-key='view:all']").click();
+  await wait(300);
+  const wrap = library.locator(".player-wrap").first();
+  check("video uses the page's own controls", (await wrap.count()) === 1 && (await wrap.locator("video.player").getAttribute("controls")) === null && (await wrap.locator(".player-big").getAttribute("aria-label")) === "Lire la vidéo");
+  // A real (if short) video, recorded from a canvas, in place of the test file.
+  await wrap.locator("video").evaluate(async (video) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 320, height: 180 });
+    const ctx = canvas.getContext("2d");
+    const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: "video/webm" });
+    const chunks = [];
+    recorder.ondataavailable = (e) => chunks.push(e.data);
+    recorder.start();
+    let hue = 190;
+    const timer = setInterval(() => { ctx.fillStyle = `hsl(${(hue += 4)} 60% 40%)`; ctx.fillRect(0, 0, 320, 180); }, 33);
+    await new Promise((r) => setTimeout(r, 2500));
+    recorder.stop();
+    await new Promise((r) => (recorder.onstop = r));
+    clearInterval(timer);
+    video.dataset.testSrc = video.src;
+    video.src = URL.createObjectURL(new Blob(chunks, { type: "video/webm" }));
+  });
+  await wrap.scrollIntoViewIfNeeded();
+  await wrap.locator(".player-big").focus();
+  await library.keyboard.press("Enter");
+  await wait(600);
+  check("Enter on the big button plays, focus on Pause", (await wrap.getAttribute("data-state")) === "playing" && (await library.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === "Mettre en pause", await wrap.getAttribute("data-state"));
+  await library.keyboard.press("Space");
+  await wait(300);
+  check("Space pauses, the bar stays with the time", (await wrap.getAttribute("data-state")) === "paused" && (await wrap.locator(".play-pause").getAttribute("aria-label")) === "Lire la vidéo" && (await wrap.locator(".player-time").textContent()) !== "0:00", await wrap.locator(".player-time").textContent());
+  await wrap.locator(".player-seek").focus();
+  await shot("31-player.png", { clip: await wrap.boundingBox() });
+  check("position bar is a named slider", (await wrap.locator(".player-seek").getAttribute("role")) === "slider" && (await wrap.locator(".player-seek").getAttribute("aria-label")) === "Position dans la vidéo");
+  await wrap.locator("video").evaluate((video) => { video.src = video.dataset.testSrc; video.play().catch(() => {}); });
+  await wait(800);
+  check("a video that does not load falls back to its link on X", (await library.locator(".player-wrap").count()) === 0 && (await library.locator(".video-thumb .video-badge").first().textContent()) === "Vidéo à voir sur X");
+  await library.locator("#search").fill("palette");
+  await wait(900);
+  check("search count is announced", norm(await library.locator("#search-status").textContent()) === "1 tweet", await library.locator("#search-status").textContent());
+  await library.locator("#search").fill("");
+  await wait(200);
+  check("settings name the switch as the popup does", (await library.locator("label[for=auto-sort]").textContent()) === "Tri automatique");
+
   // ---------- light theme, narrow window ----------
   await sendMsg({ type: "setSettings", settings: { theme: "netsu-light" } });
   await library.locator("[data-focus-key='view:all']").click();

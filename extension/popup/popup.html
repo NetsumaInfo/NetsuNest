@@ -11,7 +11,7 @@
 <body class="popup">
   <header class="p-head">
     <img src="../icons/48.png" alt="" width="28" height="28">
-    <strong>NetsuNest</strong>
+    <h1 class="p-brand">NetsuNest</h1>
     <span class="pill-wrap" aria-live="polite"><button id="sync-pill" class="pill" type="button"></button></span>
   </header>
 
@@ -31,7 +31,7 @@
     <h2 id="quick-title" class="p-title" data-i18n="popup.quick"></h2>
 
     <div class="p-row stacked">
-      <span id="p-fetch-label" class="p-label" data-i18n="set.autoFetch"></span>
+      <span id="p-fetch-label" class="p-label" data-i18n="set.autoFetchShort"></span>
       <div class="segmented intervals" role="radiogroup" aria-labelledby="p-fetch-label">
         <label><input type="radio" name="autoFetch" value="off" data-i18n-label="set.autoFetchNever"><span data-i18n="set.autoFetchOff"></span></label>
         <label><input type="radio" name="autoFetch" value="30m" data-every="set.autoFetch30m"><span data-i18n="set.autoFetch30m"></span></label>
@@ -49,12 +49,12 @@
     </div>
 
     <div class="p-row stacked">
-      <span id="p-media-label" class="p-label" data-i18n="popup.keep"></span>
+      <span id="p-media-label" class="p-label" data-i18n="set.mediaTitle"></span>
       <div class="segmented" role="radiogroup" aria-labelledby="p-media-label">
-        <label><input type="radio" name="media" value="link"><span data-i18n="popup.mediaLink"></span></label>
-        <label><input type="radio" name="media" value="text"><span data-i18n="popup.mediaText"></span></label>
-        <label><input type="radio" name="media" value="images"><span data-i18n="popup.mediaImages"></span></label>
-        <label><input type="radio" name="media" value="videos"><span data-i18n="popup.mediaVideos"></span></label>
+        <label data-i18n-title="set.mediaLinkDesc"><input type="radio" name="media" value="link"><span data-i18n="set.mediaLink"></span></label>
+        <label data-i18n-title="set.mediaTextDesc"><input type="radio" name="media" value="text"><span data-i18n="set.mediaText"></span></label>
+        <label data-i18n-title="set.mediaImagesDesc"><input type="radio" name="media" value="images"><span data-i18n="set.mediaImages"></span></label>
+        <label data-i18n-title="set.mediaVideosDesc"><input type="radio" name="media" value="videos"><span data-i18n="set.mediaVideos"></span></label>
       </div>
     </div>
 

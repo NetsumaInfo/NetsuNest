@@ -12,19 +12,8 @@
     return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
   }
 
-  function toast(text) {
-    const box = document.createElement("div");
-    box.setAttribute("data-netsunest", "toast");
-    box.setAttribute("role", "status");
-    box.textContent = text;
-    Object.assign(box.style, {
-      position: "fixed", bottom: "24px", left: "50%", transform: "translateX(-50%)", zIndex: 2147483647,
-      background: "#c9822b", color: "#fff", padding: "10px 16px", borderRadius: "999px",
-      font: "600 14px system-ui, sans-serif", boxShadow: "0 4px 16px rgba(0,0,0,.25)",
-    });
-    document.documentElement.append(box);
-    setTimeout(() => box.remove(), 3500);
-  }
+  // Errors stay until closed: each one asks for something (reload the page, try again).
+  const toast = (text) => NestPicker.notice(text, { dark: isDarkPage(), tone: "error", closable: true });
 
   async function onBookmark(button) {
     const article = button.closest("article");

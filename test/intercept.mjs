@@ -47,7 +47,9 @@ const FX = {
   },
 };
 
-export async function interceptX({ port, fixture, image }) {
+// `imageFor(url)`, optional: { type, body } for a picture of pbs.twimg.com (the README shots draw
+// their own), or null for the default `image`.
+export async function interceptX({ port, fixture, image, imageFor }) {
   const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
   const ws = new WebSocket(webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
@@ -67,7 +69,10 @@ export async function interceptX({ port, fixture, image }) {
       return { responseCode: tweet ? 200 : 404, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: b64(JSON.stringify(body)) };
     }
     if (hostname === "video.twimg.com") return { responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "video/mp4" }], body: b64(Buffer.alloc(2048, 7)) };
-    if (hostname === "pbs.twimg.com") return { responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "image/png" }], body: b64(image) };
+    if (hostname === "pbs.twimg.com") {
+      const own = imageFor?.(url);
+      return { responseCode: 200, responseHeaders: [{ name: "Content-Type", value: own?.type ?? "image/png" }], body: b64(own?.body ?? image) };
+    }
     if (pathname === "/i/bookmarks") {
       return { responseCode: 302, responseHeaders: [{ name: "Location", value: state.signedIn ? "https://x.com/i/history" : "https://x.com/i/flow/login" }], body: "" };
     }

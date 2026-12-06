@@ -128,7 +128,7 @@ async function handle(message) {
       result = {
         protocolVersion: params?.protocolVersion === '2025-11-25' ? '2025-11-25' : '2025-06-18',
         capabilities: { tools: { listChanged: true } },
-        serverInfo: { name: 'netsunest', version: '0.1.0' },
+        serverInfo: { name: 'netsunest', version: '0.2.0' },
         instructions: mode.instructions,
       };
     } else if (method === 'tools/list') {
@@ -167,6 +167,6 @@ lines.on('line', (line) => {
   handle(message);
 });
 lines.on('close', () => {
-  mode.close().finally(() => process.exit(0));
+  Promise.resolve(mode.close?.()).finally(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();
 });

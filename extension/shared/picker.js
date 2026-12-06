@@ -23,10 +23,11 @@
     .close:active { background: var(--press); }
     .close svg { display: block; }
     input[type=search] {
-      margin: 0 14px 8px; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line);
+      margin: 0 14px 8px; height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-strong);
       background: transparent; color: var(--fg); font: inherit; outline: 2px solid transparent; transition: border-color .12s;
     }
     input[type=search]::placeholder { color: var(--muted); }
+    input[type=search]:hover { border-color: var(--muted); }
     input[type=search]:focus-visible { border-color: var(--focus); outline: 2px solid color-mix(in srgb, var(--focus) 35%, transparent); outline-offset: 0; }
     input[type=search]::-webkit-search-cancel-button {
       -webkit-appearance: none; appearance: none; width: 14px; height: 14px; cursor: pointer; background: var(--muted);
@@ -340,8 +341,8 @@
     search.focus({ preventScroll: true });
   }
 
-  function closeButton() {
-    const button = el("button", { class: "close", type: "button", "aria-label": t("picker.close"), title: t("picker.close"), onclick: () => close(true) });
+  function closeButton(onclick = () => close(true)) {
+    const button = el("button", { class: "close", type: "button", "aria-label": t("picker.close"), title: t("picker.close"), onclick });
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 16 16");
     svg.setAttribute("width", "16");
@@ -368,5 +369,66 @@
     panel.style.top = `${top}px`;
   }
 
-  globalThis.NestPicker = { open, close, send, isOpen: () => Boolean(current) };
+  // A message on X (an error to act on, or the bookmarks fetch), in the colours of the theme and
+  // of X's light or dark. One per place, updated in place. Without `closable` it stays until
+  // replaced or removed by the caller; with it, a close button removes it.
+  const NOTICE_STYLE = `
+    :host { all: initial; }
+    .notice {
+      position: fixed; z-index: 2147483647; left: 50%; transform: translateX(-50%); box-sizing: border-box;
+      display: flex; align-items: center; gap: 8px; max-width: min(480px, calc(100vw - 32px)); min-height: 44px; padding: 8px 16px;
+      background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+      font: 600 14px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; animation: in .14s ease-out;
+    }
+    .notice.bottom { bottom: 24px; }
+    .notice.top { top: 12px; }
+    .notice.closable { padding-right: 6px; }
+    .notice.error { border-color: color-mix(in srgb, var(--danger) 60%, var(--line)); }
+    .text { flex: 1; min-width: 0; }
+    @keyframes in { from { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .notice { animation: none; } }
+    .close {
+      all: unset; box-sizing: border-box; cursor: pointer; width: 28px; height: 28px; flex: none; display: grid; place-items: center;
+      color: var(--muted); border-radius: 8px; transition: background-color .12s, color .12s;
+    }
+    .close:hover { background: var(--hover); color: var(--fg); }
+    .close:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+    .close svg { display: block; }
+  `;
+
+  async function notice(text, { dark = true, place = "bottom", tone, closable = false } = {}) {
+    let themeName = globalThis.NestThemes.DEFAULT;
+    try {
+      themeName = (await chrome.storage.local.get("settings")).settings?.theme ?? themeName;
+    } catch {
+      // The extension was reloaded: this tab runs the old script, whose storage is gone.
+    }
+    const id = "notice-" + place;
+    let host = document.querySelector(`[data-netsunest="${id}"]`);
+    if (!host) {
+      host = el("div", { "data-netsunest": id });
+      const shadow = host.attachShadow({ mode: "open" });
+      shadow.append(el("style", { textContent: NOTICE_STYLE }));
+      document.documentElement.append(host);
+    }
+    const shadow = host.shadowRoot;
+    const kind = `notice ${place}${tone ? " " + tone : ""}${closable ? " closable" : ""}`;
+    const same = shadow.querySelector(".notice");
+    // Same kind of message (the fetch counting up): only its text changes, nothing moves.
+    if (same?.className === kind) {
+      same.querySelector(".text").textContent = text;
+      return { remove: () => host.remove() };
+    }
+    same?.remove();
+    const box = el("div", { class: kind, role: tone === "error" ? "alert" : "status" });
+    globalThis.NestThemes.apply(box, globalThis.NestThemes.forMode(themeName, dark));
+    box.append(el("span", { class: "text", textContent: text }));
+    if (closable) {
+      box.append(closeButton(() => host.remove()));
+    }
+    shadow.append(box);
+    return { remove: () => host.remove() };
+  }
+
+  globalThis.NestPicker = { open, close, send, notice, isOpen: () => Boolean(current) };
 })();

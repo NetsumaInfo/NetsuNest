@@ -13,19 +13,12 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const seen = new Set();
 
-  function badge(text) {
-    let box = document.querySelector("[data-netsunest=import]");
-    if (!box) {
-      box = document.createElement("div");
-      box.setAttribute("data-netsunest", "import");
-      box.setAttribute("role", "status");
-      Object.assign(box.style, {
-        position: "fixed", top: "12px", left: "50%", transform: "translateX(-50%)", zIndex: 2147483647,
-        background: "#c9822b", color: "#fff", padding: "8px 14px", borderRadius: "999px", font: "600 14px system-ui, sans-serif",
-      });
-      document.documentElement.append(box);
-    }
-    box.textContent = text;
+  // Progress at the top of the window NetsuNest opened; the window closes at the end.
+  const badge = (text) => NestPicker.notice(text, { dark: isDarkPage(), place: "top" });
+
+  function isDarkPage() {
+    const [r, g, b] = (getComputedStyle(document.body).backgroundColor.match(/\d+/g) ?? [255, 255, 255]).map(Number);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
   }
 
   async function run() {

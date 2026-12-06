@@ -130,7 +130,7 @@ await popup.setViewportSize({ width: 340, height: 640 });
 await popup.goto(`chrome-extension://${extId}/popup/popup.html`);
 await popup.waitForTimeout(500);
 await popup.screenshot({ path: path.join(out, "popup.png"), fullPage: true });
-console.log("popup:", (await popup.locator("body").innerText()).replace(/s+/g, " ").slice(0, 300));
+console.log("popup:", (await popup.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 300));
 await popup.close();
 console.log("fetch bookmarks:", JSON.stringify(fetched.result));
 s = await library.evaluate(() => chrome.storage.local.get(["tweets"]));
@@ -331,6 +331,25 @@ await x.keyboard.press("Tab");
 await x.screenshot({ path: path.join(out, "10-picker-light.png") });
 await x.keyboard.press("Escape");
 console.log("picker Escape returns focus to the bookmark button:", await x.evaluate(() => document.activeElement?.dataset.testid));
+// A message on X (here the one after an update), drawn by the content script in its own world.
+{
+  const session = await context.newCDPSession(x);
+  const worlds = [];
+  session.on("Runtime.executionContextCreated", ({ context: c }) => worlds.push(c));
+  await session.send("Runtime.enable");
+  const world = worlds.find((c) => c.auxData?.type === "isolated" && c.origin === `chrome-extension://${extId}`) ?? worlds.find((c) => c.auxData?.type === "isolated");
+  await session.send("Runtime.evaluate", { contextId: world.id, expression: `NestPicker.notice(NestI18n.t("content.reload"), { dark: false, tone: "error", closable: true })`, awaitPromise: true });
+  await x.waitForTimeout(300);
+  const notice = await x.locator("[data-netsunest=notice-bottom]").evaluate((h) => { const b = h.shadowRoot.querySelector(".notice"); const s = getComputedStyle(b); return { theme: b.dataset.theme, bg: s.backgroundColor, color: s.color, role: b.getAttribute("role"), close: Boolean(b.querySelector(".close")) }; });
+  await x.screenshot({ path: path.join(out, "10b-x-notice.png") });
+  console.log("notice on X:", JSON.stringify(notice));
+  if (notice.theme !== "netsu-light" || notice.role !== "alert" || !notice.close) { console.log("FAIL notice on X is not themed or cannot be closed"); process.exitCode = 1; }
+  await x.locator("[data-netsunest=notice-bottom]").evaluate((h) => h.shadowRoot.querySelector(".close").click());
+  const closed = (await x.locator("[data-netsunest=notice-bottom]").count()) === 0;
+  console.log("notice closes with its button:", closed);
+  if (!closed) process.exitCode = 1;
+  await session.detach();
+}
 // The library's folder tree, actions menu, drag to file and Undo: checks that fail set the exit code.
 try {
   const { run } = await import("./e2e-ux.mjs");

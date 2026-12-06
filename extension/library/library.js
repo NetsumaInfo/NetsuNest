@@ -25,8 +25,8 @@ async function load() {
 
 // A lasting message above the posts (a fetch running, an error to fix), closed by its button.
 function showBanner(text) {
-  $("banner-text").textContent = text;
   $("banner").hidden = false;
+  requestAnimationFrame(() => ($("banner-text").textContent = text));
 }
 const showError = (error) => showBanner(error.message ?? String(error));
 
@@ -599,7 +599,7 @@ function makeDraggable(card, tweet) {
   card.draggable = true;
   // Text stays selectable: a press on it starts a selection, not a drag.
   card.addEventListener("pointerdown", (e) => {
-    card.draggable = !e.target.closest(".text, .quote-text, .article-excerpt, .article-title, video, input");
+    card.draggable = !e.target.closest(".text, .quote-text, .article-excerpt, .article-title, .player-wrap, input");
   });
   card.addEventListener("dragstart", (e) => {
     if (e.target !== card) return;
@@ -712,10 +712,15 @@ function visibleTweets() {
 const ICONS = {
   link: '<path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 013.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 014.5 9l1-1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
   github: '<path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>',
-  article: '<path d="M3.5 2.5h9v11h-9zM5.5 5.5h5M5.5 8h5M5.5 10.5h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  article: '<path d="M3.5 2.5h9v11h-9zM5.5 5.5h5M5.5 8h5M5.5 10.5h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
   play: '<path d="M5 3.5v9l7.5-4.5z" fill="currentColor"/>',
-  folder: '<path d="M2 4.5A1.5 1.5 0 013.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0114 6v5.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 11.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
-  external: '<path d="M9 3h4v4M13 3L7.5 8.5M11 9.5V12a1 1 0 01-1 1H4a1 1 0 01-1-1V6a1 1 0 011-1h2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  pause: '<path d="M5 3.5v9M11 3.5v9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  volume: '<path d="M2.5 6v4h2.5l3.5 3V3L5 6z" fill="currentColor"/><path d="M11 5.5a3.5 3.5 0 010 5M12.8 3.5a6 6 0 010 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  muted: '<path d="M2.5 6v4h2.5l3.5 3V3L5 6z" fill="currentColor"/><path d="M11 6l3.5 4M14.5 6L11 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  fullscreen: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  exitFullscreen: '<path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  folder: '<path d="M2 4.5A1.5 1.5 0 013.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0114 6v5.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 11.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+  external: '<path d="M9 3h4v4M13 3L7.5 8.5M11 9.5V12a1 1 0 01-1 1H4a1 1 0 01-1-1V6a1 1 0 011-1h2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 
 function icon(name, size = 16) {
@@ -727,14 +732,15 @@ function icon(name, size = 16) {
 const external = { target: "_blank", rel: "noopener noreferrer" };
 const DAY = 24 * 60 * 60 * 1000;
 
-// "3 h", "12 min", then "4 déc." (the year only when it is not this one), like X.
+// "3 h", "12 min" ("3h", "12m" in English), then "4 déc." (the year only when it is not this
+// one), like X. Not Intl.RelativeTimeFormat: its narrow French style writes "-3 h".
 function shortWhen(iso) {
   const date = new Date(iso);
   const ago = Date.now() - date;
-  const rel = new Intl.RelativeTimeFormat(NestI18n.lang, { style: "narrow" });
+  const unit = (n, name) => new Intl.NumberFormat(NestI18n.lang, { style: "unit", unit: name, unitDisplay: NestI18n.lang === "fr" ? "short" : "narrow" }).format(n);
   if (ago < 60 * 1000) return t("lib.justNow");
-  if (ago < 60 * 60 * 1000) return rel.format(-Math.floor(ago / 60000), "minute");
-  if (ago < DAY) return rel.format(-Math.floor(ago / 3600000), "hour");
+  if (ago < 60 * 60 * 1000) return unit(Math.floor(ago / 60000), "minute");
+  if (ago < DAY) return unit(Math.floor(ago / 3600000), "hour");
   const sameYear = date.getFullYear() === new Date().getFullYear();
   return date.toLocaleDateString(NestI18n.lang, { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
 }
@@ -862,16 +868,97 @@ function mediaGrid(images, small = false) {
   ));
 }
 
-// A video with its file (from FxTwitter) plays here; without it, its thumbnail links to X.
+// A video with its file (from FxTwitter) plays here, with the page's own controls; without the
+// file, or when it does not load, its thumbnail links to X.
 function videoBlock(tweet) {
   const video = tweet.video;
   if (!video) return null;
-  const gif = tweet.videos?.[0]?.gif;
-  if (video.url) return el("video", { class: "player", src: video.url, poster: video.poster ?? "", controls: true, preload: "none", playsInline: true, loop: Boolean(gif), muted: Boolean(gif) });
-  return el("a", { class: "video-thumb", href: tweet.url, ...external }, [
+  const onX = () => el("a", { class: "video-thumb", href: tweet.url, ...external }, [
     video.poster ? el("img", { src: video.poster, alt: "", loading: "lazy" }) : null,
     el("span", { class: "video-badge" }, [icon("play", 14), el("span", { textContent: t("lib.videoOnX") })]),
   ]);
+  if (!video.url) return onX();
+  const wrap = player(video, Boolean(tweet.videos?.[0]?.gif));
+  wrap.querySelector("video").addEventListener("error", () => wrap.replaceWith(onX()), { once: true });
+  return wrap;
+}
+
+const clock = (s) => {
+  const total = Math.max(0, Math.floor(Number.isFinite(s) ? s : 0));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+};
+
+// Play and pause, a position bar (arrows move 5 s), sound and full screen. A GIF loops, muted.
+function player(video, gif) {
+  const media = el("video", { class: "player", src: video.url, poster: video.poster ?? "", preload: "none", playsInline: true, loop: gif, muted: gif });
+  const iconButton = (cls, name) => el("button", { class: `player-btn ${cls}`, type: "button" }, icon(name));
+  const big = el("button", { class: "player-big", type: "button", "aria-label": t("lib.play"), title: t("lib.play") }, icon("play", 22));
+  const play = iconButton("play-pause", "play");
+  const time = el("span", { class: "player-time", "aria-hidden": "true", textContent: "0:00" });
+  const fill = el("span", { class: "player-fill" });
+  const seek = el("div", { class: "player-seek", role: "slider", tabIndex: 0, "aria-label": t("lib.seek"), "aria-valuemin": "0", "aria-valuemax": "0", "aria-valuenow": "0" }, el("span", { class: "player-track" }, fill));
+  const sound = gif ? null : iconButton("sound", "volume");
+  const full = iconButton("full", "fullscreen");
+  const wrap = el("div", { class: "player-wrap", "data-state": "idle" }, [media, big, el("div", { class: "player-bar" }, [play, time, seek, sound, full])]);
+
+  const toggle = () => (media.paused ? media.play().catch(() => {}) : media.pause());
+  const label = (button, name, text) => {
+    button.replaceChildren(icon(name));
+    button.setAttribute("aria-label", text);
+    button.title = text;
+  };
+  const sync = () => {
+    const playing = !media.paused;
+    wrap.dataset.state = playing ? "playing" : media.currentTime > 0 ? "paused" : "idle";
+    label(play, playing ? "pause" : "play", t(playing ? "lib.pause" : "lib.play"));
+    if (sound) label(sound, media.muted ? "muted" : "volume", t(media.muted ? "lib.unmute" : "lib.mute"));
+    const inFull = document.fullscreenElement === wrap;
+    label(full, inFull ? "exitFullscreen" : "fullscreen", t(inFull ? "lib.exitFullscreen" : "lib.fullscreen"));
+  };
+  // A stream with no known length (duration Infinity) shows the time played only.
+  const length = () => (Number.isFinite(media.duration) ? media.duration : 0);
+  const progress = () => {
+    const d = length();
+    fill.style.transform = `scaleX(${d ? media.currentTime / d : 0})`;
+    time.textContent = d ? `${clock(media.currentTime)} / ${clock(d)}` : clock(media.currentTime);
+    seek.setAttribute("aria-valuemax", String(Math.floor(d)));
+    seek.setAttribute("aria-valuenow", String(Math.floor(media.currentTime)));
+    seek.setAttribute("aria-valuetext", d ? t("lib.timeOf", { now: clock(media.currentTime), total: clock(d) }) : clock(media.currentTime));
+  };
+  const seekTo = (x) => {
+    const box = seek.getBoundingClientRect();
+    if (length()) media.currentTime = Math.min(Math.max((x - box.left) / box.width, 0), 1) * length();
+  };
+
+  // The bar shows at once, so focus can move to Pause before the video starts.
+  big.addEventListener("click", () => {
+    wrap.dataset.state = "playing";
+    play.focus({ preventScroll: true });
+    media.play().catch(sync);
+  });
+  media.addEventListener("click", toggle);
+  play.addEventListener("click", toggle);
+  sound?.addEventListener("click", () => (media.muted = !media.muted));
+  full.addEventListener("click", () => (document.fullscreenElement === wrap ? document.exitFullscreen() : wrap.requestFullscreen()).catch(() => {}));
+  seek.addEventListener("pointerdown", (e) => {
+    seek.setPointerCapture(e.pointerId);
+    seekTo(e.clientX);
+  });
+  seek.addEventListener("pointermove", (e) => seek.hasPointerCapture(e.pointerId) && seekTo(e.clientX));
+  seek.addEventListener("keydown", (e) => {
+    const moves = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5, PageUp: 30, PageDown: -30 };
+    if (e.key in moves) media.currentTime = Math.max(0, media.currentTime + moves[e.key]);
+    else if (e.key === "Home") media.currentTime = 0;
+    else if (e.key === "End" && length()) media.currentTime = length();
+    else return;
+    e.preventDefault();
+  });
+  for (const name of ["play", "pause", "ended", "volumechange"]) media.addEventListener(name, sync);
+  for (const name of ["timeupdate", "durationchange", "seeked"]) media.addEventListener(name, progress);
+  wrap.addEventListener("fullscreenchange", sync);
+  sync();
+  progress();
+  return wrap;
 }
 
 function articleBlock(tweet) {
@@ -1010,7 +1097,12 @@ function emptyBox(children) {
 
 function emptyState() {
   const total = Object.keys(state.tweets).length;
-  if (!total) return emptyBox([el("h2", { textContent: t("lib.emptyTitle") }), el("p", { textContent: t("lib.emptyText") })]);
+  if (!total) {
+    // Bookmarks already made on X come in with one click.
+    const fetch = el("button", { class: "btn primary", type: "button", textContent: t("lib.fetch"), title: t("lib.fetchHint"), "data-focus-key": "empty-fetch" });
+    fetch.addEventListener("click", () => fetchBookmarks(fetch, false));
+    return emptyBox([el("h2", { textContent: t("lib.emptyTitle") }), el("p", { textContent: t("lib.emptyText") }), fetch]);
+  }
   const query = $("search").value.trim();
   if (query) {
     const clear = () => {
@@ -1068,14 +1160,15 @@ async function renderDisk() {
       ? t("disk.none")
       : status.state === "needs-permission"
         ? t("disk.needsPermission", { name: status.name })
-        : `${t("disk.ready", { name: status.name })}${sync ? ` ${t("disk.last", { date: new Date(sync.at).toLocaleString(NestI18n.lang), message: sync.message })}` : ""}`;
+        : `${t("disk.ready", { name: status.name })}${sync ? ` ${t("disk.last", { date: sinceText(sync.at), message: sync.message })}` : ""}`;
   const pill = $("sync-pill");
   const busy = status.state === "ready" ? NestI18n.syncBusy(state.syncProgress) : null;
   pill.className = `pill ${busy ? "busy" : status.state === "ready" && sync?.ok !== false ? "ok" : "warn"}`;
-  pill.textContent = busy ?? (status.state === "none" ? t("pill.none") : status.state === "needs-permission" ? t("pill.permission") : sync?.ok === false ? t("pill.error") : t("pill.ok", { name: status.name }));
+  pill.textContent = busy ?? (status.state === "none" ? t("pill.none") : status.state === "needs-permission" ? t("pill.permission") : sync?.ok === false ? t("pill.error") : t("pill.ok"));
   // The pill leads to the fix: Chrome's permission prompt, or the folder settings.
   pill.dataset.state = status.state;
-  const hint = status.state === "needs-permission" ? t("pill.grantHint") : status.state === "ready" && sync?.ok !== false ? t("pill.openHint") : t("pill.fixHint");
+  const action = status.state === "needs-permission" ? t("pill.grantHint") : status.state === "ready" && sync?.ok !== false ? t("pill.openHint") : t("pill.fixHint");
+  const hint = status.name ? `${t("disk.ready", { name: status.name })} ${action}` : action;
   pill.title = sync?.ok === false && sync.message ? `${hint} — ${sync.message}` : hint;
   pill.setAttribute("aria-label", `${pill.textContent}. ${hint}`);
 }
@@ -1127,7 +1220,18 @@ function render() {
 
 // ---------- events ----------
 
-$("search").addEventListener("input", render);
+let searchTimer = null;
+$("search").addEventListener("input", () => {
+  render();
+  clearTimeout(searchTimer);
+  $("search-status").textContent = "";
+  const query = $("search").value.trim();
+  if (!query) return;
+  searchTimer = setTimeout(() => {
+    const n = visibleTweets().length;
+    $("search-status").textContent = n ? countText(n) : t("lib.noMatch", { query });
+  }, 600);
+});
 
 // Settings opened on the folder on disk: the section in view, focus on its first button.
 async function openDiskSettings() {
@@ -1166,8 +1270,14 @@ $("pick-dir").addEventListener("click", async () => {
   }
 });
 $("grant-dir").addEventListener("click", grantAccess);
-$("sync-now").addEventListener("click", async () => {
+$("sync-now").addEventListener("click", async (e) => {
+  const button = e.currentTarget;
+  if (button.getAttribute("aria-busy") === "true") return;
+  button.setAttribute("aria-busy", "true");
+  button.setAttribute("aria-disabled", "true");
   await syncHere();
+  button.removeAttribute("aria-busy");
+  button.removeAttribute("aria-disabled");
   load();
 });
 for (const radio of document.querySelectorAll("input[name=media]")) {

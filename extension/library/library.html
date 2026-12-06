@@ -26,7 +26,7 @@
       <ul id="views" class="folders"></ul>
       <section class="side-section">
         <div class="side-head">
-          <button id="mine-toggle" class="section-toggle" type="button" aria-expanded="true" aria-controls="my-folders"><span class="icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-i18n="lib.myFolders"></span></button>
+          <button id="mine-toggle" class="section-toggle" type="button" aria-expanded="true" aria-controls="my-folders"><span class="icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-i18n="lib.myFolders"></span></button>
           <button id="new-folder" class="icon-btn" type="button" data-i18n-label="lib.newFolder" data-i18n-title="lib.newFolder"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
         </div>
         <ul id="my-folders" class="folders tree" role="tree" data-i18n-label="lib.myFolders"></ul>
@@ -37,7 +37,7 @@
       </section>
       <section id="auto-section" class="side-section" hidden>
         <div class="side-head">
-          <button id="auto-toggle" class="section-toggle" type="button" aria-expanded="true" aria-controls="auto-folders"><span class="icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-i18n="lib.suggestions"></span></button>
+          <button id="auto-toggle" class="section-toggle" type="button" aria-expanded="true" aria-controls="auto-folders"><span class="icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-i18n="lib.suggestions"></span></button>
         </div>
         <ul id="auto-folders" class="folders tree" role="tree" data-i18n-label="lib.suggestions"></ul>
       </section>
@@ -53,6 +53,7 @@
         <p id="banner-text" role="status"></p>
         <button id="banner-close" class="icon-btn" type="button" data-i18n-label="lib.closeBanner" data-i18n-title="lib.closeBanner"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
       </div>
+      <p id="search-status" class="sr-only" role="status"></p>
       <div class="list-bar">
         <p id="list-count" class="list-count"></p>
         <div class="sort">
@@ -108,7 +109,7 @@
           <div class="setting">
             <div class="setting-row">
               <div class="setting-text">
-                <label for="auto-sort" class="setting-label" data-i18n="set.autoToggle"></label>
+                <label for="auto-sort" class="setting-label" data-i18n="set.auto"></label>
                 <p id="auto-note" class="setting-desc" data-i18n="set.autoNote"></p>
               </div>
               <button id="auto-sort" class="switch" type="button" role="switch" aria-checked="false" aria-describedby="auto-note"><span class="switch-thumb"></span></button>
@@ -125,7 +126,7 @@
             <div class="row-actions">
               <button id="pick-dir" class="btn primary" type="button"></button>
               <button id="grant-dir" class="btn" type="button" data-i18n="disk.grant" hidden></button>
-              <button id="sync-now" class="btn" type="button" data-i18n="disk.sync"></button>
+              <button id="sync-now" class="btn" type="button" aria-describedby="disk-status" data-i18n="disk.sync"></button>
             </div>
           </div>
 

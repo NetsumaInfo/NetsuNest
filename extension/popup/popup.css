@@ -1,24 +1,26 @@
 /* The toolbar popup. Components and colours come from library.css and shared/themes.js.
    Chrome caps a popup at 600 px high: everything fits without scrolling. */
-body.popup { width: 340px; padding: 12px 14px; display: grid; gap: 10px; font-size: 14px; }
-.p-head { display: flex; align-items: center; gap: 8px; font-size: 16px; }
-.p-head img { border-radius: 6px; }
+body.popup { width: 340px; padding: 12px 14px; display: grid; gap: 10px; font-size: var(--text-md); }
+.p-head { display: flex; align-items: center; gap: 8px; }
+.p-head img { border-radius: var(--radius-sm); }
+.p-brand { margin: 0; font-size: var(--text-lg); font-weight: 700; line-height: 1.3; }
 .p-head .pill-wrap { max-width: 170px; }
-.p-head .pill { font-size: 12px; }
+.p-head .pill { font-size: var(--text-xs); }
 
 .p-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 .p-stats div { padding: 6px 10px; }
 .p-stats div + div { border-left: 1px solid var(--line); }
-.p-stats dt { color: var(--muted); font-size: 12px; }
-.p-stats dd { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.p-stats dt { color: var(--muted); font-size: var(--text-xs); }
+.p-stats dd { margin: 0; font-size: var(--text-lg); font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
 
 .p-actions { display: grid; gap: 8px; }
 .p-actions .btn { justify-content: center; text-align: center; width: 100%; }
 .p-actions p { margin: 0; min-height: 1em; }
-.p-actions p:empty { display: none; }
+/* Empty, the status line leaves the layout but stays in the page, so its next text is announced. */
+.p-actions p:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .p-settings { display: grid; gap: 0; border-top: 1px solid var(--line); padding-top: 10px; }
-.p-title { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.p-title { margin: 0 0 2px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
 .p-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 6px 0; }
 .p-row + .p-row { border-top: 1px dashed color-mix(in srgb, var(--line) 80%, transparent); }
 .p-row.stacked { display: grid; gap: 6px; justify-content: stretch; }
@@ -26,7 +28,7 @@ body.popup { width: 340px; padding: 12px 14px; display: grid; gap: 10px; font-si
 label.p-label { cursor: pointer; }
 .p-row.stacked .segmented { display: flex; flex-wrap: nowrap; }
 .p-row.stacked .segmented label { flex: 1 1 auto; text-align: center; }
-.p-row .segmented span { padding: 4px 8px; font-size: 13px; white-space: nowrap; }
+.p-row .segmented span { padding: 4px 8px; font-size: var(--text-sm); white-space: nowrap; }
 .p-row .segmented.intervals span { padding: 4px 4px; }
 
 .dots { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
@@ -37,6 +39,6 @@ label.p-label { cursor: pointer; }
 .dot:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 4px; }
 
 .p-foot { border-top: 1px solid var(--line); padding-top: 6px; display: flex; justify-content: center; }
-.link-btn { all: unset; cursor: pointer; color: var(--link); font-weight: 600; padding: 4px 8px; border-radius: 6px; }
+.link-btn { all: unset; cursor: pointer; color: var(--link); font-weight: 600; padding: 4px 8px; border-radius: var(--radius-sm); }
 .link-btn:hover { text-decoration: underline; }
 .link-btn:focus-visible { outline: 2px solid var(--focus); }
