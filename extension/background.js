@@ -1,6 +1,6 @@
 import "./shared/i18n.js";
 import { applyAgentOp } from "./lib/agent.js";
-import { fetchFx, mergeFx } from "./lib/fx.js";
+import { FX_VERSION, fetchFx, mergeFx } from "./lib/fx.js";
 import { suggestFolder } from "./lib/autosort.js";
 import {
   MEDIA_LEVELS,
@@ -123,8 +123,10 @@ async function runFx() {
       await update((state) => {
         const tweet = state.tweets[id];
         if (!tweet) return;
-        Object.assign(tweet, mergeFx(tweet, fx));
-        touch(tweet);
+        const patch = mergeFx(tweet, fx);
+        Object.assign(tweet, patch);
+        // Rewrite the file on disk only when what it holds changed (quote, article and picture are not in it).
+        if (["text", "video", "images", "links", "date"].some((key) => key in patch)) touch(tweet);
       });
       scheduleSync();
     } catch {
@@ -134,8 +136,8 @@ async function runFx() {
   }
   fxRunning = false;
 }
-// Posts saved before FxTwitter was used, or while it failed.
-chrome.storage.local.get("tweets").then(({ tweets }) => enrichLater(Object.values(tweets ?? {}).filter((t) => !t.fx).map((t) => t.id)));
+// Posts saved before FxTwitter was used, while it failed, or by an older version of mergeFx.
+chrome.storage.local.get("tweets").then(({ tweets }) => enrichLater(Object.values(tweets ?? {}).filter((t) => t.fx?.v !== FX_VERSION).map((t) => t.id)));
 
 function addTweet(state, tweet) {
   const existing = state.tweets[tweet.id];

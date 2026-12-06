@@ -4,6 +4,49 @@
 // `state.signedIn` decides whether x.com/i/bookmarks redirects to X's bookmarks (/i/history,
 // as X does now) or to its login page.
 
+const FX = {
+  "1867000000000000003": { id: "1867000000000000003", text: "", media: { videos: [{ url: "https://video.twimg.com/ext_tw_video/1/pu/vid/720x720/clip.mp4", thumbnail_url: "https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/VIDTHUMB.jpg", duration: 12.5, type: "video" }] } },
+  "1867000000000000004": {
+    id: "1867000000000000004",
+    url: "https://x.com/netsuforge/status/1867000000000000004",
+    text: "Réponse à Ada : on a sorti un petit outil pour ça.\n\nCode : https://github.com/netsuma/forge\nDoc : https://developer.mozilla.org/fr/docs/Web/API/File_System_API",
+    raw_text: {
+      text: "Réponse à Ada : on a sorti un petit outil pour ça.\n\nCode : https://t.co/gh4\nDoc : https://t.co/doc4",
+      facets: [
+        { type: "url", indices: [58, 75], original: "https://t.co/gh4", replacement: "https://github.com/netsuma/forge", display: "github.com/netsuma/forge" },
+        { type: "url", indices: [82, 100], original: "https://t.co/doc4", replacement: "https://developer.mozilla.org/fr/docs/Web/API/File_System_API", display: "developer.mozilla.org/fr/docs/We…" },
+      ],
+    },
+    author: { name: "Netsu Forge", screen_name: "netsuforge", avatar_url: "https://pbs.twimg.com/profile_images/104/forge_200x200.png" },
+    created_timestamp: 1796458500,
+    quote: {
+      id: "1866999999999999990",
+      url: "https://x.com/ada_dev/status/1866999999999999990",
+      text: "Quelqu'un connaît un outil pour ranger ses signets X dans des dossiers ? Les miens partent dans tous les sens.",
+      author: { name: "Ada Dev", screen_name: "ada_dev", avatar_url: "https://pbs.twimg.com/profile_images/105/ada_200x200.png" },
+      created_timestamp: 1796413200,
+      media: { photos: [{ type: "photo", url: "https://pbs.twimg.com/media/QUOTEIMG.png", width: 1200, height: 675 }] },
+    },
+  },
+  "1867000000000000005": {
+    id: "1867000000000000005",
+    url: "https://x.com/lecture/status/1867000000000000005",
+    text: "",
+    raw_text: { text: "https://t.co/art5", display_text_range: [0, 17], facets: [] },
+    author: { name: "Carnet de lecture", screen_name: "lecture", avatar_url: null },
+    created_timestamp: 1796281200,
+    article: {
+      id: "1867000000000000099",
+      title: "Ranger ses lectures sans y passer sa vie",
+      preview_text: "Trois habitudes simples pour garder ce qu'on lit sur X.\nLa première : un dossier par projet, pas par sujet.\n \n \nLa deuxième",
+      created_at: "2026-12-03T07:00:00.000Z",
+      cover_media: { id: "1", media_id: "1", media_key: "3_1", media_info: { __typename: "ApiImage", original_img_url: "https://pbs.twimg.com/media/ARTCOVER.jpg", original_img_width: 1600, original_img_height: 640 } },
+      content: { blocks: [], entityMap: [] },
+      media_entities: [],
+    },
+  },
+};
+
 export async function interceptX({ port, fixture, image }) {
   const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
   const ws = new WebSocket(webSocketDebuggerUrl);
@@ -15,13 +58,13 @@ export async function interceptX({ port, fixture, image }) {
 
   function answer(url) {
     const { hostname, pathname } = new URL(url);
-    // FxTwitter: a real video for the video post of the fixture, nothing for the others.
+    // FxTwitter, shaped like api.fxtwitter.com/status/<id> (checked 2026-12-06): a video for post 3,
+    // a quoted post and url facets for post 4, an X Article for post 5, nothing for the others.
     if (hostname === "api.fxtwitter.com") {
-      const video = pathname.endsWith("/1867000000000000003");
-      const body = video
-        ? { code: 200, tweet: { id: "1867000000000000003", text: "", media: { videos: [{ url: "https://video.twimg.com/ext_tw_video/1/pu/vid/720x720/clip.mp4", thumbnail_url: "https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/VIDTHUMB.jpg", duration: 12.5, type: "video" }] } } }
-        : { code: 404, message: "NOT_FOUND" };
-      return { responseCode: video ? 200 : 404, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: b64(JSON.stringify(body)) };
+      const id = pathname.split("/").pop();
+      const tweet = FX[id];
+      const body = tweet ? { code: 200, message: "OK", tweet } : { code: 404, message: "NOT_FOUND" };
+      return { responseCode: tweet ? 200 : 404, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: b64(JSON.stringify(body)) };
     }
     if (hostname === "video.twimg.com") return { responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "video/mp4" }], body: b64(Buffer.alloc(2048, 7)) };
     if (hostname === "pbs.twimg.com") return { responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "image/png" }], body: b64(image) };

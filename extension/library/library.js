@@ -20,13 +20,15 @@ function el(tag, props = {}, children = []) {
 }
 
 async function load() {
-  state = await chrome.storage.local.get(["folders", "tweets", "settings", "syncStatus"]);
+  state = await chrome.storage.local.get(["folders", "tweets", "settings", "syncStatus", "lastImport"]);
   state.folders ??= {};
   state.tweets ??= {};
-  state.settings = { media: "images", autoSort: false, lang: "auto", theme: NestThemes.DEFAULT, ...(state.settings ?? {}) };
+  state.settings = { media: "images", autoSort: false, lang: "auto", theme: NestThemes.DEFAULT, sort: "recent", autoFetch: "off", ...(state.settings ?? {}) };
   applyTheme();
   NestI18n.setLanguage(state.settings.lang);
   NestI18n.translatePage();
+  // Each interval says it in full to a screen reader: "Toutes les 6 h".
+  for (const input of document.querySelectorAll("[data-every]")) input.setAttribute("aria-label", t("set.autoFetchEvery", { n: t(input.dataset.every) }));
   document.title = t("lib.title");
   if (view.kind === "folder" && !state.folders[view.id]) view = { kind: "all" };
   render();
@@ -151,7 +153,14 @@ function focusHeading() {
 
 // ---------- sidebar ----------
 
-const tweetList = () => Object.values(state.tweets).sort((a, b) => (b.savedAt ?? "").localeCompare(a.savedAt ?? ""));
+// "recent": newest bookmark first (savedAt follows the order of X's bookmarks), "oldest": the
+// reverse, "posted": newest post first, by the date X shows on it.
+const SORTS = {
+  recent: (a, b) => (b.savedAt ?? "").localeCompare(a.savedAt ?? ""),
+  oldest: (a, b) => (a.savedAt ?? "").localeCompare(b.savedAt ?? ""),
+  posted: (a, b) => (b.date ?? b.savedAt ?? "").localeCompare(a.date ?? a.savedAt ?? ""),
+};
+const tweetList = () => Object.values(state.tweets).sort(SORTS[state.settings.sort] ?? SORTS.recent);
 const inFolder = (tweet, id) => tweet.folderIds.includes(id) || tweet.folderIds.some((f) => state.folders[f]?.parentId === id);
 
 function childrenOf(parentId, auto) {
@@ -284,54 +293,247 @@ function visibleTweets() {
   });
 }
 
-function formatDate(iso) {
-  if (!iso) return "";
-  return new Date(iso).toLocaleDateString(NestI18n.lang, { day: "numeric", month: "short", year: "numeric" });
+// ---------- posts ----------
+
+const ICONS = {
+  link: '<path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 013.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 014.5 9l1-1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  github: '<path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>',
+  article: '<path d="M3.5 2.5h9v11h-9zM5.5 5.5h5M5.5 8h5M5.5 10.5h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  play: '<path d="M5 3.5v9l7.5-4.5z" fill="currentColor"/>',
+  folder: '<path d="M2 4.5A1.5 1.5 0 013.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0114 6v5.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 11.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
+  external: '<path d="M9 3h4v4M13 3L7.5 8.5M11 9.5V12a1 1 0 01-1 1H4a1 1 0 01-1-1V6a1 1 0 011-1h2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+};
+
+function icon(name, size = 16) {
+  const span = el("span", { class: "icon", "aria-hidden": "true" });
+  span.innerHTML = '<svg viewBox="0 0 16 16" width="' + size + '" height="' + size + '">' + ICONS[name] + "</svg>";
+  return span;
+}
+
+const external = { target: "_blank", rel: "noopener noreferrer" };
+const DAY = 24 * 60 * 60 * 1000;
+
+// "3 h", "12 min", then "4 déc." (the year only when it is not this one), like X.
+function shortWhen(iso) {
+  const date = new Date(iso);
+  const ago = Date.now() - date;
+  const rel = new Intl.RelativeTimeFormat(NestI18n.lang, { style: "narrow" });
+  if (ago < 60 * 1000) return t("lib.justNow");
+  if (ago < 60 * 60 * 1000) return rel.format(-Math.floor(ago / 60000), "minute");
+  if (ago < DAY) return rel.format(-Math.floor(ago / 3600000), "hour");
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString(NestI18n.lang, { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+const fullWhen = (iso) => new Date(iso).toLocaleString(NestI18n.lang, { dateStyle: "full", timeStyle: "short" });
+
+// "il y a 3 heures", "hier" within a week, then "le 4 déc.": for "Ajouté …", "Dernière récupération …".
+function sinceText(iso) {
+  const ago = Date.now() - new Date(iso);
+  if (ago >= 7 * DAY) return t("lib.onDate", { date: shortWhen(iso) });
+  const rel = new Intl.RelativeTimeFormat(NestI18n.lang, { numeric: "auto" });
+  if (ago < 60 * 60 * 1000) return rel.format(-Math.max(1, Math.floor(ago / 60000)), "minute");
+  if (ago < DAY) return rel.format(-Math.floor(ago / 3600000), "hour");
+  return rel.format(-Math.floor(ago / DAY), "day");
+}
+
+// What the last fetch of X's bookmarks gave, in words.
+function importText(last) {
+  const errors = { login: "lib.needLogin", noPage: "lib.fetchNoPage", closed: "lib.fetchClosed" };
+  if (errors[last.error]) return t(errors[last.error]);
+  if (last.timeout) return t("lib.fetchTimeout");
+  return t("lib.fetched", { added: last.added, seen: last.seen });
+}
+
+function timeLink(iso, href) {
+  if (!iso) return null;
+  const time = el("time", { dateTime: iso, textContent: shortWhen(iso), title: fullWhen(iso) });
+  return href ? el("a", { class: "when", href, ...external }, time) : el("span", { class: "when" }, time);
+}
+
+// pbs.twimg.com serves several sizes of the same picture.
+function sized(src, name) {
+  try {
+    const url = new URL(src);
+    if (url.hostname !== "pbs.twimg.com" || !url.pathname.startsWith("/media/")) return src;
+    url.searchParams.set("name", name);
+    return url.toString();
+  } catch {
+    return src;
+  }
+}
+
+function avatar(author, size = "") {
+  const name = author?.name || author?.handle || "?";
+  const src = author?.avatar?.replace(/_normal(\.\w+)$/, "_bigger$1");
+  return el("span", { class: "avatar" + size, "aria-hidden": "true" }, src ? el("img", { src, alt: "", loading: "lazy" }) : el("span", { class: "avatar-letter", textContent: [...name][0].toUpperCase() }));
+}
+
+// "github.com/owner/repo/…" names a repository; anything else is shown as domain + path.
+function parseLink(raw) {
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.replace(/^www\./, "");
+    const parts = url.pathname.split("/").filter(Boolean);
+    const repo = host === "github.com" && parts.length >= 2 && !["orgs", "settings", "features", "topics", "sponsors"].includes(parts[0]) ? parts.slice(0, 2).join("/") : null;
+    const path = decodeURI(url.pathname + url.search).replace(/\/$/, "");
+    return { url: url.href, host, path, repo, rest: repo ? parts.slice(2).join("/") : "" };
+  } catch {
+    return null;
+  }
+}
+
+const clip = (text, max) => (text.length > max ? text.slice(0, max - 1) + "…" : text);
+
+// Post text with its line breaks, and links, @accounts and #tags that open on X or the site.
+const TOKEN = /(https?:\/\/[^\s]+)|(^|[^\w@])@(\w{1,15})|(^|[^\w&#])#([\p{L}\p{N}_]+)/gu;
+function richText(text) {
+  const out = [];
+  let last = 0;
+  for (const m of text.matchAll(TOKEN)) {
+    let start = m.index;
+    if (m[1]) {
+      // X writes "…" after a cut address, and a sentence may end right after one.
+      const href = m[1].replace(/…+$/, "").replace(/[.,;:!?)\]»"']+$/, "");
+      out.push(text.slice(last, start));
+      const link = parseLink(href);
+      out.push(el("a", { class: "inline-link", href, ...external, title: href, textContent: link ? clip(link.host + link.path, 42) : href }));
+      last = start + href.length;
+      continue;
+    }
+    const lead = m[2] ?? m[4] ?? "";
+    start += lead.length;
+    out.push(text.slice(last, start));
+    if (m[3]) out.push(el("a", { class: "inline-link", href: "https://x.com/" + m[3], ...external, textContent: "@" + m[3] }));
+    else out.push(el("a", { class: "inline-link", href: "https://x.com/hashtag/" + encodeURIComponent(m[5]), ...external, textContent: "#" + m[5] }));
+    last = m.index + m[0].length;
+  }
+  out.push(text.slice(last));
+  return out.filter((part) => part !== "");
+}
+
+function linkList(links) {
+  const items = [];
+  const seen = new Set();
+  for (const raw of links) {
+    const link = parseLink(raw.url);
+    if (!link || seen.has(link.url) || link.host === "x.com" || link.host === "twitter.com") continue;
+    seen.add(link.url);
+    if (link.repo) {
+      items.push(el("li", {}, el("a", { class: "gh-chip", href: link.url, ...external, "aria-label": t("lib.github", { repo: link.repo }) + (link.rest ? " /" + link.rest : ""), title: link.url }, [
+        icon("github"),
+        el("span", { class: "gh-repo", textContent: link.repo }),
+        link.rest ? el("span", { class: "gh-rest", textContent: clip("/" + link.rest, 32) }) : null,
+      ])));
+      continue;
+    }
+    // A link X only gave as a t.co address keeps the title X showed for it.
+    const title = raw.label && !/^https?:\/\//.test(raw.label) && link.host === "t.co" ? raw.label : null;
+    items.push(el("li", {}, el("a", { class: "link-chip", href: link.url, ...external, title: link.url }, [
+      icon("link"),
+      el("span", { class: "link-host", textContent: title ?? link.host }),
+      !title && link.path ? el("span", { class: "link-path", textContent: clip(link.path, 40) }) : null,
+    ])));
+  }
+  return items.length ? el("ul", { class: "links", "aria-label": t("lib.links") }, items) : null;
+}
+
+function mediaGrid(images, small = false) {
+  const list = images.slice(0, 4);
+  if (!list.length) return null;
+  return el("div", { class: "media n" + list.length + (small ? " small" : "") }, list.map((src, i) =>
+    small
+      ? el("img", { src: sized(src, "small"), alt: "", loading: "lazy" })
+      : el("a", { href: sized(src, "orig"), ...external, "aria-label": t("lib.openImage", { n: i + 1 }) }, el("img", { src: sized(src, "medium"), alt: "", loading: "lazy" })),
+  ));
+}
+
+// A video with its file (from FxTwitter) plays here; without it, its thumbnail links to X.
+function videoBlock(tweet) {
+  const video = tweet.video;
+  if (!video) return null;
+  const gif = tweet.videos?.[0]?.gif;
+  if (video.url) return el("video", { class: "player", src: video.url, poster: video.poster ?? "", controls: true, preload: "none", playsInline: true, loop: Boolean(gif), muted: Boolean(gif) });
+  return el("a", { class: "video-thumb", href: tweet.url, ...external }, [
+    video.poster ? el("img", { src: video.poster, alt: "", loading: "lazy" }) : null,
+    el("span", { class: "video-badge" }, [icon("play", 14), el("span", { textContent: t("lib.videoOnX") })]),
+  ]);
+}
+
+function articleBlock(tweet) {
+  const article = tweet.article;
+  if (!article?.title) return null;
+  return el("a", { class: "article-card", href: tweet.url, ...external }, [
+    article.cover ? el("img", { class: "article-cover", src: article.cover, alt: "", loading: "lazy" }) : null,
+    el("span", { class: "article-body" }, [
+      el("span", { class: "article-kind" }, [icon("article", 14), el("span", { textContent: t("lib.article") })]),
+      el("strong", { class: "article-title", textContent: article.title }),
+      article.excerpt ? el("span", { class: "article-excerpt", textContent: article.excerpt }) : null,
+    ]),
+  ]);
+}
+
+function quoteBlock(tweet) {
+  const quote = tweet.quote;
+  if (!quote || (!quote.text && !quote.author?.handle)) return null;
+  const head = el("span", { class: "quote-head" }, [
+    avatar(quote.author, " xs"),
+    el("span", { class: "name", textContent: quote.author?.name ?? quote.author?.handle ?? t("lib.unknown") }),
+    quote.author?.handle ? el("span", { class: "handle", textContent: "@" + quote.author.handle }) : null,
+    quote.date ? el("span", { class: "dot", "aria-hidden": "true", textContent: "·" }) : null,
+    quote.date ? el("time", { class: "when", dateTime: quote.date, textContent: shortWhen(quote.date), title: fullWhen(quote.date) }) : null,
+  ]);
+  const children = [head, quote.text ? el("span", { class: "quote-text", textContent: quote.text }) : null, mediaGrid(quote.images ?? [], true)];
+  const props = { class: "quote", "aria-label": t("lib.quoted") };
+  return quote.url ? el("a", { ...props, href: quote.url, ...external }, children) : el("div", { ...props, role: "group" }, children);
 }
 
 function tweetCard(tweet) {
   const chips = tweet.folderIds.map((id) => state.folders[id]).filter(Boolean).map((f) =>
-    el("span", { class: `chip${f.auto ? " auto" : ""}`, textContent: f.auto ? t("lib.suggestion", { name: f.name }) : f.name }),
+    el("span", { class: "chip" + (f.auto ? " auto" : "") }, [icon("folder", 12), el("span", { textContent: f.auto ? t("lib.suggestion", { name: f.name }) : f.name })]),
   );
-  // A video with its file (from FxTwitter) plays here; without it, its thumbnail stands in.
-  const player = tweet.video?.url
-    ? el("video", { class: "player", src: tweet.video.url, poster: tweet.video.poster ?? "", controls: true, preload: "none", playsInline: true })
-    : null;
-  const media = [...(tweet.images ?? []), ...(!player && tweet.video?.poster ? [tweet.video.poster] : [])].slice(0, 4).map((src) => el("img", { src: src.replace("name=orig", "name=small"), alt: "", loading: "lazy" }));
-  const arrange = el("button", { class: "btn", type: "button", textContent: t("lib.arrange") });
+  const handle = tweet.author?.handle;
+  const profile = handle ? "https://x.com/" + handle : null;
+  const arrange = el("button", { class: "btn ghost", type: "button" }, [icon("folder"), el("span", { textContent: t("lib.arrange") })]);
   arrange.addEventListener("click", () =>
     NestPicker.open({ tweetId: tweet.id, anchor: arrange.getBoundingClientRect(), anchorEl: arrange, dark: document.documentElement.style.colorScheme === "dark", onChange: load }),
   );
-  return el("article", { class: "card" }, [
-    el("div", { class: "card-head" }, [
-      el("strong", { textContent: tweet.author?.name ?? t("lib.unknown") }),
-      el("span", { class: "muted", textContent: `@${tweet.author?.handle ?? "?"} · ${formatDate(tweet.date)}` }),
-    ]),
-    tweet.text ? el("p", { class: "text", textContent: tweet.text }) : null,
-    media.length ? el("div", { class: `media n${media.length}` }, media) : null,
-    player,
-    tweet.video && !player ? el("p", { class: "muted small", textContent: t("lib.video") }) : null,
-    tweet.links?.length
-      ? el("ul", { class: "links" }, tweet.links.map((l) => el("li", {}, el("a", { href: l.url, target: "_blank", rel: "noopener noreferrer", textContent: l.label || l.url }))))
-      : null,
-    el("div", { class: "card-foot" }, [
-      el("div", { class: "chips" }, chips.length ? chips : [el("span", { class: "chip muted", textContent: t("lib.inbox") })]),
-      el("div", { class: "row-actions" }, [
-        arrange,
-        el("a", { class: "btn", href: tweet.url, target: "_blank", rel: "noopener noreferrer", textContent: t("lib.openX") }),
-        el("button", {
-          class: "btn danger",
-          type: "button",
-          "data-focus-key": `remove:${tweet.id}`,
-          textContent: t("lib.remove"),
-          onclick: async () => {
-            const ok = await confirmAction({ title: t("lib.removeTitle"), body: t("lib.removeBody"), confirm: t("lib.removeConfirm") });
-            if (!ok) return;
-            await act({ type: "deleteTweet", tweetId: tweet.id });
-            await load();
-            focusHeading();
-          },
-        }),
+  // The image grid shows the photos; a video stands on its own below them.
+  const images = tweet.images ?? [];
+  return el("article", { class: "card post", "aria-labelledby": "name-" + tweet.id }, [
+    profile ? el("a", { class: "avatar-link", href: profile, ...external, tabIndex: -1, "aria-hidden": "true" }, avatar(tweet.author)) : avatar(tweet.author),
+    el("div", { class: "post-body" }, [
+      el("div", { class: "post-head" }, [
+        el(profile ? "a" : "span", { class: "name", id: "name-" + tweet.id, ...(profile ? { href: profile, ...external } : {}), textContent: tweet.author?.name || handle || t("lib.unknown") }),
+        handle ? el("span", { class: "handle", textContent: "@" + handle }) : null,
+        tweet.date ? el("span", { class: "dot", "aria-hidden": "true", textContent: "·" }) : null,
+        timeLink(tweet.date, tweet.url),
+      ]),
+      tweet.text ? el("p", { class: "text", dir: "auto" }, richText(tweet.text)) : null,
+      articleBlock(tweet),
+      mediaGrid(images),
+      videoBlock(tweet),
+      quoteBlock(tweet),
+      tweet.links?.length ? linkList(tweet.links) : null,
+      el("div", { class: "post-foot" }, [
+        el("div", { class: "chips" }, [...(chips.length ? chips : [el("span", { class: "chip inbox", textContent: t("lib.inbox") })]), tweet.savedAt ? el("span", { class: "added", title: fullWhen(tweet.savedAt), textContent: t("lib.added", { when: sinceText(tweet.savedAt) }) }) : null]),
+        el("div", { class: "row-actions" }, [
+          arrange,
+          el("a", { class: "btn ghost", href: tweet.url, ...external }, [icon("external"), el("span", { textContent: t("lib.openX") })]),
+          el("button", {
+            class: "btn ghost danger",
+            type: "button",
+            "data-focus-key": "remove:" + tweet.id,
+            textContent: t("lib.remove"),
+            onclick: async () => {
+              const ok = await confirmAction({ title: t("lib.removeTitle"), body: t("lib.removeBody"), confirm: t("lib.removeConfirm") });
+              if (!ok) return;
+              await act({ type: "deleteTweet", tweetId: tweet.id });
+              await load();
+              focusHeading();
+            },
+          }),
+        ]),
       ]),
     ]),
   ]);
@@ -370,6 +572,11 @@ async function renderDisk() {
   const pill = $("sync-pill");
   pill.className = `pill ${status.state === "ready" && sync?.ok !== false ? "ok" : "warn"}`;
   pill.textContent = status.state === "none" ? t("pill.none") : status.state === "needs-permission" ? t("pill.permission") : sync?.ok === false ? t("pill.error") : t("pill.ok", { name: status.name });
+  // The pill leads to the fix: Chrome's permission prompt, or the folder settings.
+  pill.dataset.state = status.state;
+  const hint = status.state === "needs-permission" ? t("pill.grantHint") : status.state === "ready" && sync?.ok !== false ? t("pill.openHint") : t("pill.fixHint");
+  pill.title = sync?.ok === false && sync.message ? `${hint} — ${sync.message}` : hint;
+  pill.setAttribute("aria-label", `${pill.textContent}. ${hint}`);
 }
 
 async function syncHere() {
@@ -391,7 +598,10 @@ async function syncHere() {
 
 function renderSettings() {
   for (const radio of document.querySelectorAll("input[name=media]")) radio.checked = radio.value === state.settings.media;
-  for (const radio of document.querySelectorAll("input[name=autoFetch]")) radio.checked = radio.value === (state.settings.autoFetch ?? "off");
+  for (const radio of document.querySelectorAll("input[name=autoFetch]")) radio.checked = radio.value === state.settings.autoFetch;
+  for (const radio of document.querySelectorAll("input[name=sort]")) radio.checked = radio.value === (SORTS[state.settings.sort] ? state.settings.sort : "recent");
+  const last = state.lastImport;
+  $("last-fetch").textContent = last?.at ? t("set.lastFetch", { when: sinceText(last.at), result: importText(last) }) : "";
   $("auto-sort").setAttribute("aria-checked", String(Boolean(state.settings.autoSort)));
   for (const radio of document.querySelectorAll("input[name=lang]")) radio.checked = radio.value === state.settings.lang;
   renderThemeOptions();
@@ -403,6 +613,8 @@ function render() {
   $("view-title").textContent = currentTitle();
   renderFolderActions();
   const tweets = visibleTweets();
+  $("list-count").textContent = t(tweets.length === 1 ? "lib.countOne" : "lib.countMany", { count: new Intl.NumberFormat(NestI18n.lang).format(tweets.length) });
+  $("list-count").parentElement.hidden = tweets.length === 0;
   $("tweets").replaceChildren(...(tweets.length ? tweets.map(tweetCard) : [emptyState()]));
   renderSettings();
   renderDisk();
@@ -411,6 +623,25 @@ function render() {
 // ---------- events ----------
 
 $("search").addEventListener("input", render);
+
+// Settings opened on the folder on disk: the section in view, focus on its first button.
+async function openDiskSettings() {
+  await renderDisk();
+  const focus = [$("grant-dir"), $("pick-dir")].find((b) => !b.hidden);
+  openDialog($("settings"), focus);
+  $("group-disk").scrollIntoView({ block: "start" });
+}
+
+async function grantAccess() {
+  const handle = await loadRootHandle();
+  if ((await handle?.requestPermission({ mode: "readwrite" })) === "granted") await syncHere();
+  load();
+}
+
+$("sync-pill").addEventListener("click", async (e) => {
+  if (e.currentTarget.dataset.state === "needs-permission") await grantAccess();
+  else openDiskSettings();
+});
 $("open-settings").addEventListener("click", () => openDialog($("settings")));
 $("new-folder").addEventListener("click", (e) =>
   inlineInput({ placeholder: t("lib.folderNameHint"), anchor: e.currentTarget.parentElement, refocus: () => $("new-folder"), onSubmit: (path) => act({ type: "createFolder", path }) }),
@@ -426,11 +657,7 @@ $("pick-dir").addEventListener("click", async () => {
     if (error.name !== "AbortError") showError(error);
   }
 });
-$("grant-dir").addEventListener("click", async () => {
-  const handle = await loadRootHandle();
-  if ((await handle?.requestPermission({ mode: "readwrite" })) === "granted") await syncHere();
-  load();
-});
+$("grant-dir").addEventListener("click", grantAccess);
 $("sync-now").addEventListener("click", async () => {
   await syncHere();
   load();
@@ -440,6 +667,13 @@ for (const radio of document.querySelectorAll("input[name=media]")) {
 }
 for (const radio of document.querySelectorAll("input[name=autoFetch]")) {
   radio.addEventListener("change", () => act({ type: "setSettings", settings: { autoFetch: radio.value } }));
+}
+for (const radio of document.querySelectorAll("input[name=sort]")) {
+  radio.addEventListener("change", () => {
+    state.settings.sort = radio.value;
+    render();
+    act({ type: "setSettings", settings: { sort: radio.value } });
+  });
 }
 for (const radio of document.querySelectorAll("input[name=lang]")) {
   radio.addEventListener("change", () => act({ type: "setSettings", settings: { lang: radio.value } }));
@@ -455,8 +689,7 @@ $("fetch-bookmarks").addEventListener("click", async () => {
   const result = await act({ type: "fetchBookmarks" });
   button.removeAttribute("aria-busy");
   button.removeAttribute("aria-disabled");
-  const errors = { login: "lib.needLogin", noPage: "lib.fetchNoPage", closed: "lib.fetchClosed" };
-  if (result) $("banner").textContent = errors[result.error] ? t(errors[result.error]) : result.timeout ? t("lib.fetchTimeout") : t("lib.fetched", { added: result.added, seen: result.seen });
+  if (result) $("banner").textContent = importText(result);
 });
 $("auto-sort").addEventListener("click", (e) => {
   const on = e.currentTarget.getAttribute("aria-checked") !== "true";
@@ -497,7 +730,8 @@ $("import").addEventListener("change", async (e) => {
 chrome.storage.onChanged.addListener(() => load());
 
 load().then(() => {
-  // Opened from the popup's "All settings".
+  // Opened from the popup: "All settings", or its pill (the folder on disk).
   if (location.hash === "#settings") openDialog($("settings"));
+  if (location.hash === "#settings-disk") openDiskSettings();
   return syncHere();
 });

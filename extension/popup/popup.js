@@ -58,6 +58,7 @@ async function render() {
   $("n-inbox").textContent = String(tweets.filter((x) => x.folderIds.length === 0).length);
   $("n-folders").textContent = String(Object.values(data.folders ?? {}).filter((f) => !f.auto).length);
 
+  for (const input of document.querySelectorAll("[data-every]")) input.setAttribute("aria-label", t("set.autoFetchEvery", { n: t(input.dataset.every) }));
   for (const input of document.querySelectorAll("input[name=lang]")) input.checked = input.value === settings.lang;
   for (const input of document.querySelectorAll("input[name=media]")) input.checked = input.value === settings.media;
   for (const input of document.querySelectorAll("input[name=autoFetch]")) input.checked = input.value === (settings.autoFetch ?? "off");
@@ -70,12 +71,16 @@ async function render() {
   const ok = disk.state === "ready" && sync?.ok !== false;
   pill.className = `pill ${ok ? "ok" : "warn"}`;
   pill.textContent = disk.state === "none" ? t("popup.noDisk") : disk.state === "needs-permission" ? t("pill.permission") : ok ? t("popup.synced") : t("pill.error");
-  pill.title = sync?.message ?? "";
+  // The pill leads to the fix: the folder settings in the library.
+  const hint = disk.state === "ready" && ok ? t("pill.openHint") : t("pill.fixHint");
+  pill.title = sync?.message && !ok ? `${hint} — ${sync.message}` : hint;
+  pill.setAttribute("aria-label", `${pill.textContent}. ${hint}`);
   $("last-import").textContent = importText(data.lastImport);
 }
 
 $("open-library").addEventListener("click", () => openLibrary());
 $("all-settings").addEventListener("click", () => openLibrary("#settings"));
+$("sync-pill").addEventListener("click", () => openLibrary("#settings-disk"));
 $("fetch-bookmarks").addEventListener("click", async (e) => {
   e.currentTarget.setAttribute("aria-busy", "true");
   $("last-import").textContent = t("lib.fetching");

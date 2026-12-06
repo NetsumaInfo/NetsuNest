@@ -29,7 +29,7 @@ No build step and no dependencies for the extension itself.
 
 **The library.** It has all posts, **To sort**, your folders and the suggested ones, with search, filing, rename, delete, and a link back to X. Removing a post here never removes the bookmark on X, and removing a bookmark on X never removes anything here.
 
-**Fetch my X bookmarks.** Fetches every bookmark, those made in the X app on a phone too. NetsuNest opens your X bookmarks (X now serves them at `/i/history`) in a small window, scrolls to the end of the list, saves what is missing, and closes the window. Chrome does not draw hidden tabs, so the window has to be visible while it runs. You must be signed in to X in Chrome; if you are not, it says so at once. **X bookmarks sync** in the settings runs it by itself every 6 hours or every day.
+**Fetch my X bookmarks.** Fetches every bookmark, those made in the X app on a phone too. NetsuNest opens your X bookmarks (X now serves them at `/i/history`) in a small window, scrolls to the end of the list, saves what is missing, and closes the window. Chrome does not draw hidden tabs, so the window has to be visible while it runs. You must be signed in to X in Chrome; if you are not, it says so at once. **X bookmarks sync** in the settings runs it by itself, every 30 minutes up to every 24 hours.
 
 **Videos.** X's page only exposes a video as a stream, so NetsuNest asks [FxTwitter](https://github.com/FxEmbed/FxEmbed)'s open API (`api.fxtwitter.com`) for the post's video file, its thumbnail and the full text of long posts. Videos then play in the library.
 
@@ -53,7 +53,7 @@ Each `.md` has front matter (`id`, `url`, `author`, `account`, `date`, `saved`, 
 - **Theme**: Netsu (dark navy, the default), Netsu light, Cream, Brown, Black, or same as the system.
 - **Language**: English or French, or the same as Chrome. Folder names on disk (`To sort`, `Suggestions`) follow it.
 - **What to keep from each post**: the link only; text and links; text, links, images and video thumbnails; or everything, video files included.
-- **X bookmarks sync**: off, every 6 hours, or daily.
+- **X bookmarks sync**: off, or every 30 min, 1 h, 3 h, 6 h, 12 h or 24 h.
 - **Auto-sort**, off by default: files posts you leave unsorted by matching words and link domains against eight built-in topics, whose folder names are in French for now (Dev, IA, Design, Vidéo & montage, Jeux, Anime & manga, Musique, Actu). It runs on your computer, without a model, and only writes to **Suggestions**. **Keep this folder** moves a suggestion into your own folders.
 - **Backup**: export everything as JSON, or import such a file.
 

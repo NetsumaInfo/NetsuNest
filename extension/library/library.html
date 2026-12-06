@@ -13,7 +13,7 @@
   <header class="top">
     <div class="brand"><img src="../icons/48.png" alt="" width="24" height="24"> NetsuNest</div>
     <input id="search" type="search" data-i18n-placeholder="lib.search" data-i18n-label="lib.search">
-    <span id="sync-pill" class="pill" role="status"></span>
+    <span class="pill-wrap" aria-live="polite"><button id="sync-pill" class="pill" type="button"></button></span>
     <button id="fetch-bookmarks" class="btn" type="button" data-i18n="lib.fetch" data-i18n-title="lib.fetchHint"></button>
     <button id="open-settings" class="btn" type="button" data-i18n="lib.settings"></button>
   </header>
@@ -36,6 +36,17 @@
         <div id="folder-actions" class="row-actions"></div>
       </div>
       <p id="banner" class="banner" role="status" hidden></p>
+      <div class="list-bar">
+        <p id="list-count" class="list-count"></p>
+        <div class="sort">
+          <span id="sort-label" class="sort-label" data-i18n="lib.sortLabel"></span>
+          <div class="segmented compact" role="radiogroup" aria-labelledby="sort-label">
+            <label data-i18n-title="lib.sortRecentHint"><input type="radio" name="sort" value="recent"><span data-i18n="lib.sortRecent"></span></label>
+            <label data-i18n-title="lib.sortOldestHint"><input type="radio" name="sort" value="oldest"><span data-i18n="lib.sortOldest"></span></label>
+            <label data-i18n-title="lib.sortPostedHint"><input type="radio" name="sort" value="posted"><span data-i18n="lib.sortPosted"></span></label>
+          </div>
+        </div>
+      </div>
       <div id="tweets" class="tweets"></div>
     </main>
   </div>
@@ -47,74 +58,104 @@
       </header>
 
       <div class="dialog-body">
-        <fieldset class="section">
-          <legend class="section-title" data-i18n="set.theme"></legend>
-          <div id="theme-options" class="themes"></div>
-        </fieldset>
+        <section class="group" aria-labelledby="group-x">
+          <h3 id="group-x" class="group-title" data-i18n="set.groupX"></h3>
 
-        <fieldset class="section">
-          <legend class="section-title" data-i18n="set.language"></legend>
-          <div class="segmented">
-            <label><input type="radio" name="lang" value="auto"><span data-i18n="set.langAuto"></span></label>
-            <label><input type="radio" name="lang" value="fr"><span lang="fr" data-i18n="set.langFr"></span></label>
-            <label><input type="radio" name="lang" value="en"><span lang="en" data-i18n="set.langEn"></span></label>
+          <div class="setting">
+            <div class="setting-text">
+              <p id="auto-fetch-label" class="setting-label" data-i18n="set.autoFetchShort"></p>
+              <p class="setting-desc" data-i18n="set.autoFetchNote"></p>
+            </div>
+            <div class="segmented intervals" role="radiogroup" aria-labelledby="auto-fetch-label">
+              <label><input type="radio" name="autoFetch" value="off" data-i18n-label="set.autoFetchNever"><span data-i18n="set.autoFetchOff"></span></label>
+              <label><input type="radio" name="autoFetch" value="30m" data-every="set.autoFetch30m"><span data-i18n="set.autoFetch30m"></span></label>
+              <label><input type="radio" name="autoFetch" value="1h" data-every="set.autoFetch1h"><span data-i18n="set.autoFetch1h"></span></label>
+              <label><input type="radio" name="autoFetch" value="3h" data-every="set.autoFetch3h"><span data-i18n="set.autoFetch3h"></span></label>
+              <label><input type="radio" name="autoFetch" value="6h" data-every="set.autoFetch6h"><span data-i18n="set.autoFetch6h"></span></label>
+              <label><input type="radio" name="autoFetch" value="12h" data-every="set.autoFetch12h"><span data-i18n="set.autoFetch12h"></span></label>
+              <label><input type="radio" name="autoFetch" value="24h" data-every="set.autoFetch24h"><span data-i18n="set.autoFetch24h"></span></label>
+            </div>
+            <p id="last-fetch" class="setting-status" role="status"></p>
           </div>
-        </fieldset>
 
-        <section class="section">
-          <h3 class="section-title" data-i18n="disk.title"></h3>
-          <p id="disk-status" class="muted"></p>
-          <div class="row-actions">
-            <button id="pick-dir" class="btn primary" type="button"></button>
-            <button id="grant-dir" class="btn" type="button" data-i18n="disk.grant" hidden></button>
-            <button id="sync-now" class="btn" type="button" data-i18n="disk.sync"></button>
+          <div class="setting">
+            <div class="setting-row">
+              <div class="setting-text">
+                <label for="auto-sort" class="setting-label" data-i18n="set.autoToggle"></label>
+                <p id="auto-note" class="setting-desc" data-i18n="set.autoNote"></p>
+              </div>
+              <button id="auto-sort" class="switch" type="button" role="switch" aria-checked="false" aria-describedby="auto-note"><span class="switch-thumb"></span></button>
+            </div>
+            <div><button id="sort-inbox" class="btn" type="button" data-i18n="set.autoNow"></button></div>
           </div>
         </section>
 
-        <fieldset class="section">
-          <legend class="section-title" data-i18n="set.autoFetch"></legend>
-          <div class="segmented">
-            <label><input type="radio" name="autoFetch" value="off"><span data-i18n="set.autoFetchOff"></span></label>
-            <label><input type="radio" name="autoFetch" value="6h"><span data-i18n="set.autoFetch6h"></span></label>
-            <label><input type="radio" name="autoFetch" value="24h"><span data-i18n="set.autoFetch24h"></span></label>
-          </div>
-          <p class="muted small" data-i18n="set.autoFetchNote"></p>
-        </fieldset>
+        <section class="group" aria-labelledby="group-disk">
+          <h3 id="group-disk" class="group-title" data-i18n="set.groupDisk"></h3>
 
-        <fieldset class="section">
-          <legend class="section-title" data-i18n="set.media"></legend>
-          <div class="choices">
-            <label class="choice"><input type="radio" name="media" value="link"><span data-i18n="set.mediaLink"></span></label>
-            <label class="choice"><input type="radio" name="media" value="text"><span data-i18n="set.mediaText"></span></label>
-            <label class="choice"><input type="radio" name="media" value="images"><span data-i18n="set.mediaImages"></span></label>
-            <label class="choice"><input type="radio" name="media" value="videos"><span data-i18n="set.mediaVideos"></span></label>
+          <div class="setting">
+            <p id="disk-status" class="setting-desc strong"></p>
+            <div class="row-actions">
+              <button id="pick-dir" class="btn primary" type="button"></button>
+              <button id="grant-dir" class="btn" type="button" data-i18n="disk.grant" hidden></button>
+              <button id="sync-now" class="btn" type="button" data-i18n="disk.sync"></button>
+            </div>
           </div>
-          <p class="muted small" data-i18n="set.mediaNote"></p>
-        </fieldset>
 
-        <section class="section">
-          <h3 class="section-title" data-i18n="set.auto"></h3>
-          <div class="switch-row">
-            <label for="auto-sort" data-i18n="set.autoToggle"></label>
-            <button id="auto-sort" class="switch" type="button" role="switch" aria-checked="false" aria-describedby="auto-note"><span class="switch-thumb"></span></button>
+          <div class="setting">
+            <div class="setting-text">
+              <p id="media-label" class="setting-label" data-i18n="set.mediaTitle"></p>
+            </div>
+            <div class="choices" role="radiogroup" aria-labelledby="media-label">
+              <label class="choice"><input type="radio" name="media" value="link" aria-describedby="media-link-desc"><span class="choice-text"><span class="choice-title" data-i18n="set.mediaLink"></span><span id="media-link-desc" class="choice-desc" data-i18n="set.mediaLinkDesc"></span></span></label>
+              <label class="choice"><input type="radio" name="media" value="text" aria-describedby="media-text-desc"><span class="choice-text"><span class="choice-title" data-i18n="set.mediaText"></span><span id="media-text-desc" class="choice-desc" data-i18n="set.mediaTextDesc"></span></span></label>
+              <label class="choice"><input type="radio" name="media" value="images" aria-describedby="media-images-desc"><span class="choice-text"><span class="choice-title"><span data-i18n="set.mediaImages"></span> <span class="tag" data-i18n="set.default"></span></span><span id="media-images-desc" class="choice-desc" data-i18n="set.mediaImagesDesc"></span></span></label>
+              <label class="choice"><input type="radio" name="media" value="videos" aria-describedby="media-videos-desc"><span class="choice-text"><span class="choice-title" data-i18n="set.mediaVideos"></span><span id="media-videos-desc" class="choice-desc" data-i18n="set.mediaVideosDesc"></span></span></label>
+            </div>
+            <p class="setting-desc" data-i18n="set.mediaNote"></p>
           </div>
-          <p id="auto-note" class="muted small" data-i18n="set.autoNote"></p>
-          <button id="sort-inbox" class="btn" type="button" data-i18n="set.autoNow"></button>
+
+          <div class="setting">
+            <div class="setting-text">
+              <p class="setting-label" data-i18n="set.agent"></p>
+              <p class="setting-desc" data-i18n="set.agentNote"></p>
+            </div>
+          </div>
         </section>
 
-        <section class="section">
-          <h3 class="section-title" data-i18n="set.agent"></h3>
-          <p class="muted small" data-i18n="set.agentNote"></p>
+        <section class="group" aria-labelledby="group-look">
+          <h3 id="group-look" class="group-title" data-i18n="set.groupLook"></h3>
+
+          <div class="setting">
+            <p id="theme-label" class="setting-label" data-i18n="set.theme"></p>
+            <div id="theme-options" class="themes" role="radiogroup" aria-labelledby="theme-label"></div>
+          </div>
+
+          <div class="setting">
+            <div class="setting-row">
+              <div class="setting-text">
+                <p id="lang-label" class="setting-label" data-i18n="set.language"></p>
+                <p class="setting-desc" data-i18n="set.langNote"></p>
+              </div>
+              <div class="segmented" role="radiogroup" aria-labelledby="lang-label">
+                <label><input type="radio" name="lang" value="auto"><span data-i18n="set.langAuto"></span></label>
+                <label><input type="radio" name="lang" value="fr"><span lang="fr" data-i18n="set.langFr"></span></label>
+                <label><input type="radio" name="lang" value="en"><span lang="en" data-i18n="set.langEn"></span></label>
+              </div>
+            </div>
+          </div>
         </section>
 
-        <section class="section">
-          <h3 class="section-title" data-i18n="set.backup"></h3>
-          <div class="row-actions">
-            <button id="export" class="btn" type="button" data-i18n="set.export"></button>
-            <button id="import-pick" class="btn" type="button" data-i18n="set.import"></button>
-            <input id="import" type="file" accept="application/json,.json" hidden>
+        <section class="group" aria-labelledby="group-backup">
+          <h3 id="group-backup" class="group-title" data-i18n="set.backup"></h3>
+          <div class="setting">
+            <div class="row-actions">
+              <button id="export" class="btn" type="button" data-i18n="set.export"></button>
+              <button id="import-pick" class="btn" type="button" data-i18n="set.import"></button>
+              <input id="import" type="file" accept="application/json,.json" hidden>
+            </div>
+            <p class="setting-desc" data-i18n="set.uninstall"></p>
           </div>
-          <p class="muted small" data-i18n="set.uninstall"></p>
         </section>
       </div>
 

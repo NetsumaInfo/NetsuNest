@@ -235,6 +235,63 @@ await library.keyboard.press("Escape");
 await library.waitForTimeout(200);
 console.log("inline field Escape: no folder created:", !Object.values((await library.evaluate(() => chrome.storage.local.get("folders"))).folders).some((f) => f.name === "Romans"), "focus back on:", await focused());
 
+// Posts as X shows them (GitHub chip, quote, article, video), the sort control, the status pill.
+await sendMsg({ type: "setSettings", settings: { theme: "netsu", lang: "fr" } });
+await library.reload();
+await library.waitForTimeout(600);
+const cards = () => library.evaluate(async () => { const { tweets } = await chrome.storage.local.get("tweets"); return [...document.querySelectorAll(".card.post")].map((c) => { const t = tweets[c.getAttribute("aria-labelledby").slice(5)]; return `${t.author.handle} saved=${t.savedAt.slice(11, 19)} posted=${(t.date ?? "").slice(0, 10)}`; }); });
+console.log("sort default:", (await library.evaluate(() => chrome.storage.local.get("settings"))).settings.sort ?? "(none: recent)", await cards());
+const post4 = (await library.evaluate(() => chrome.storage.local.get("tweets"))).tweets["1867000000000000004"];
+const post5 = (await library.evaluate(() => chrome.storage.local.get("tweets"))).tweets["1867000000000000005"];
+console.log("quote post:", JSON.stringify({ links: post4?.links?.map((l) => l.url), quote: post4?.quote && { url: post4.quote.url, author: post4.quote.author?.handle, images: post4.quote.images?.length }, avatar: Boolean(post4?.author?.avatar) }));
+console.log("article post:", JSON.stringify({ text: post5?.text, article: post5?.article && { title: post5.article.title, cover: Boolean(post5.article.cover) } }));
+console.log("rendered:", JSON.stringify(await library.evaluate(() => ({
+  github: [...document.querySelectorAll(".gh-chip .gh-repo")].map((n) => n.textContent),
+  links: [...document.querySelectorAll(".link-chip")].map((n) => n.textContent),
+  quotes: document.querySelectorAll(".quote").length,
+  articles: [...document.querySelectorAll(".article-title")].map((n) => n.textContent),
+  players: document.querySelectorAll("video.player").length,
+  avatars: document.querySelectorAll(".post > .avatar-link img, .post > .avatar img").length,
+}))));
+await library.screenshot({ path: path.join(out, "12-library-posts.png"), fullPage: true });
+for (const sort of ["oldest", "recent", "posted"]) {
+  await library.locator(`input[name=sort][value=${sort}]`).locator("..").click();
+  await library.waitForTimeout(300);
+  console.log(`sort ${sort}:`, (await library.evaluate(() => chrome.storage.local.get("settings"))).settings.sort, await cards());
+}
+await library.reload();
+await library.waitForTimeout(500);
+console.log("sort kept after reload:", await library.locator("input[name=sort]:checked").getAttribute("value"), (await cards())[0]);
+await library.locator("input[name=sort][value=recent]").locator("..").click();
+await library.locator("#sync-pill").click();
+await library.waitForTimeout(400);
+console.log("pill opens settings on:", await focused(), "dialog open:", await library.locator("#settings").evaluate((d) => d.open));
+await library.screenshot({ path: path.join(out, "13-settings-disk-fr.png") });
+await library.locator("#settings .dialog-body").evaluate((b) => (b.scrollTop = 0));
+await library.locator("input[name=autoFetch][value='3h']").locator("..").click();
+await library.waitForTimeout(300);
+console.log("interval chooser saves:", (await library.evaluate(() => chrome.storage.local.get("settings"))).settings.autoFetch, "aria-label:", await library.locator("input[name=autoFetch][value='3h']").getAttribute("aria-label"));
+await library.screenshot({ path: path.join(out, "14-settings-top-fr.png") });
+await library.locator("#settings .dialog-body").evaluate((b) => (b.scrollTop = b.scrollHeight));
+await library.waitForTimeout(200);
+await library.screenshot({ path: path.join(out, "15-settings-bottom-fr.png") });
+await library.locator("input[name=autoFetch][value=off]").locator("..").click();
+await library.keyboard.press("Escape");
+const popup2 = await context.newPage();
+await popup2.setViewportSize({ width: 340, height: 600 });
+await popup2.goto(`chrome-extension://${extId}/popup/popup.html`);
+await popup2.waitForTimeout(500);
+console.log("popup content height (Chrome max 600):", await popup2.evaluate(() => Math.ceil(document.body.getBoundingClientRect().height)));
+await popup2.screenshot({ path: path.join(out, "popup-fr.png"), fullPage: true });
+const opened = context.waitForEvent("page");
+await popup2.locator("#sync-pill").click();
+const fromPill = await opened;
+await fromPill.waitForTimeout(800);
+console.log("popup pill opens:", new URL(fromPill.url()).hash, "focus:", await fromPill.evaluate(() => document.activeElement?.id), "dialog open:", await fromPill.locator("#settings").evaluate((d) => d.open));
+await fromPill.close();
+if (!popup2.isClosed()) await popup2.close();
+await sendMsg({ type: "setSettings", settings: { lang: "en" } });
+
 await sendMsg({ type: "setSettings", settings: { theme: "netsu" } });
 await x.bringToFront();
 await x.evaluate(() => { document.body.style.background = "#fff"; document.body.style.color = "#0f1419"; });
